@@ -1,3 +1,8 @@
+## [0.24.4] - 2026-12-01
+
+### 🐛 Bug Fixes
+
+- Remove debug output and unused request handling
 ## [0.24.3] - 2026-11-23
 
 ### 🐛 Bug Fixes
