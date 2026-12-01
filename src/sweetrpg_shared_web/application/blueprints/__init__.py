@@ -13,8 +13,6 @@ from werkzeug.exceptions import HTTPException
 import json
 import os
 from sweetrpg_shared_web.application import constants
-import analytics
-import datetime
 from sweetrpg_web_core import constants as core_constants
 
 
@@ -63,7 +61,6 @@ def _populate():
     # crash-loops instead of just degrading.
     if _is_health_request():
         return None
-
     # Host: dev.sweetrpg.com
     # X-Real-Ip: 10.32.0.7
     # Connection: close
@@ -86,10 +83,6 @@ def _populate():
     # X-Forwarded-Proto: http
     # X-Forwarded-Server: traefik-m5tc5
     # X-Forwarded-User: github|419457
-    print(f"session: {session}")
-    print(f"headers: {request.headers}")
-    print(f"cookies: {request.cookies}")
-    print(f"args: {request.args}")
 
     userinfo = None
     if constants.PROFILE_KEY in session:
@@ -97,46 +90,6 @@ def _populate():
     elif constants.SWEETRPG_AUTH_KEY in request.cookies:
         userinfo = request.cookies[constants.SWEETRPG_AUTH_KEY]
         session[constants.PROFILE_KEY] = userinfo
-    session[constants.SESSION_ACCESS_TOKEN] = request.headers.get('X-Forwarded-Access-Token')
-    session[constants.SESSION_EMAIL] = request.headers.get('X-Forwarded-Email')
-    session[constants.SESSION_USER_ID] = request.headers.get('X-Forwarded-User')
-
-    print(f"(updated) session: {session}")
-    print(f"userinfo: {userinfo}")
-
-
-@blueprint.before_request
-def _store_user():
-    if _is_health_request():
-        return None
-
-    email = session.get(constants.SESSION_EMAIL)
-    print(f"email: {email}")
-    user_id = session.get(constants.SESSION_USER_ID)
-    print(f"user_id: {user_id}")
-    if user_id and email:
-        # TODO: store user
-        pass
-
-
-@blueprint.before_request
-def _track():
-    if _is_health_request():
-        return None
-
-    email = session.get(constants.SESSION_EMAIL)
-    print(f"email: {email}")
-    user_id = session.get(constants.SESSION_USER_ID)
-    print(f"user_id: {user_id}")
-    if user_id and email:
-        analytics.identify(user_id, {
-            'email': email,
-            'created_at': datetime.datetime.now()
-        })
-
-        analytics.track(user_id, request.full_path, {
-            'user_agent': request.headers.get('User-Agent')
-        })
 
 
 def render_page(page:str, context:dict={}):
@@ -161,7 +114,6 @@ def render_page(page:str, context:dict={}):
             "segment_write_key": os.environ.get(constants.SEGMENT_WRITE_KEY, "")
         })
 
-    current_app.logger.debug(f"context: {context}")
     return render_template(page, **context)
 
 
