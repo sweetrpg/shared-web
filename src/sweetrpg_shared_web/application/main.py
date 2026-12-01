@@ -17,7 +17,6 @@ from logging.config import dictConfig
 from redis.client import Redis
 from sentry_sdk.integrations.wsgi import SentryWsgiMiddleware
 from sweetrpg_admin_api_client import AdminClient
-import analytics
 import os
 from prometheus_flask_exporter import PrometheusMetrics
 import sweetrpg_shared_web
@@ -86,10 +85,6 @@ def create_app(app_name=constants.APPLICATION_NAME):
     app.logger.info("Setting up admin-api client...")
     # constructed once and reused; fail-open (returns [] on any error, including no base_url set)
     app.admin_client = AdminClient(base_url=app.config.get(constants.ADMIN_API_URL))
-
-    app.logger.info("Setting up analytics...")
-    analytics.write_key = app.config.get(constants.SEGMENT_WRITE_KEY)
-    analytics.debug = app.config.get(constants.DEBUG, False)
 
     app.logger.info("Setting up session manager...")
     session = Session(app)
