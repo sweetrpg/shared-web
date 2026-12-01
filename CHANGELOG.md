@@ -1,3 +1,23 @@
+## [0.25.0] - 2026-12-01
+
+### 🚀 Features
+
+- *(errors)* Explain the 403 page and offer sign out
+
+### 🐛 Bug Fixes
+
+- *(deps)* Require sweetrpg-web-core 0.2.2
+
+### 📚 Documentation
+
+- Add FontAwesome Free 5.12.0 license beside the SVG icons
+- Add the feature work checkpoint pointer
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.24.3
+- *(release)* Merge master into develop after v0.24.4
+- Remove outdated comments
 ## [0.24.4] - 2026-12-01
 
 ### 🐛 Bug Fixes
