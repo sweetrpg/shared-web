@@ -1,3 +1,20 @@
+## [0.26.0] - 2026-12-11
+
+### 🚀 Features
+
+- *(js)* Add node:test + jsdom harness and safeInit fail-soft helper
+
+### 🐛 Bug Fixes
+
+- *(cache)* Use the RedisCache backend name
+- *(ci)* Look up the lockfile update branch without a 404 body
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.25.0
+- Open lockfile updates as pull requests
+- Update dependencies (uv lock --upgrade)
+- Merge develop into feature/js-test-harness
 ## [0.25.0] - 2026-12-01
 
 ### 🚀 Features
