@@ -6,8 +6,10 @@ import { safeInit } from './safe-init.js';
  * Each `[data-autosave-field]` control POSTs `<name>=<value>` to the form's
  * `data-session-fields-url` on `change`. The form keeps working without this script: submit
  * writes the same values. State is exposed as `data-save-state` on the root
- * (`saving` | `saved` | `failed`) and, when a `[data-autosave-status]` element exists, as its
- * text from the root's `data-text-saved` / `data-text-failed`.
+ * (`saving`: a request is in flight; `saved`: the newest request returned 2xx; `failed`: the
+ * newest request returned non-2xx or errored; absent before the first change) and, when a
+ * `[data-autosave-status]` element exists, as its text from the root's `data-text-saved` /
+ * `data-text-failed`.
  */
 export function initSessionAutosave(root, fetchFn) {
   const url = root.dataset.sessionFieldsUrl;
@@ -22,9 +24,13 @@ export function initSessionAutosave(root, fetchFn) {
     else status.textContent = '';
   };
 
+  // Only the newest request may set the final state; a slow earlier save must not overwrite it.
+  let latest = 0;
+
   root.addEventListener('change', async (event) => {
     const control = event.target.closest?.('[data-autosave-field]');
-    if (!control) return;
+    if (!control?.name) return;
+    const id = ++latest;
     setState('saving');
     try {
       const res = await fetchFn(url, {
@@ -33,9 +39,9 @@ export function initSessionAutosave(root, fetchFn) {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ [control.name]: control.value }).toString(),
       });
-      setState(res.ok ? 'saved' : 'failed');
+      if (id === latest) setState(res.ok ? 'saved' : 'failed');
     } catch {
-      setState('failed');
+      if (id === latest) setState('failed');
     }
   });
 }
