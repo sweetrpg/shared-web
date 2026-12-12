@@ -156,6 +156,12 @@ Each script gets a section here, in this format:
 - **Reads**: `data-*` attributes and element IDs, exactly what the test fixture uses.
 - **Failure behavior**: what the user sees if the script does not load or its init throws.
 
+### session-autosave.js
+
+- **Root**: `[data-session-autosave]` (a `<form>`).
+- **Reads**: root `data-session-fields-url` (required), `data-text-saved`, `data-text-failed`; controls marked `data-autosave-field` with a `name`; optional `[data-autosave-status]` element.
+- **Failure behavior**: without the script nothing autosaves and the form still submits its values. A failed save sets `data-save-state="failed"` and shows `data-text-failed`.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
