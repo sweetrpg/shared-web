@@ -66,6 +66,37 @@ test('controls without data-autosave-field are ignored', async () => {
   assert.equal(called, false);
 });
 
+test('an unnamed autosave control is ignored', async () => {
+  let called = false;
+  const dom = new JSDOM(
+    '<form id="f" data-session-fields-url="/u"><input id="n" data-autosave-field></form>',
+  );
+  const { document, Event } = dom.window;
+  initSessionAutosave(document.getElementById('f'), async () => {
+    called = true;
+    return { ok: true };
+  });
+  const el = document.getElementById('n');
+  el.value = 'x';
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(called, false);
+});
+
+test('a slow earlier save does not overwrite the newest state', async () => {
+  const resolvers = [];
+  const { root, change, flush } = setup(
+    () => new Promise((resolve) => resolvers.push(resolve)),
+  );
+  change('title', 'a');
+  change('title', 'b');
+  resolvers[1]({ ok: true });
+  await flush();
+  resolvers[0]({ ok: false });
+  await flush();
+  assert.equal(root.dataset.saveState, 'saved');
+});
+
 test('a missing URL throws so safeInit marks the root failed', () => {
   const { document } = new JSDOM('<form id="f" data-session-autosave></form>').window;
   assert.throws(() => initSessionAutosave(document.getElementById('f'), async () => ({})));

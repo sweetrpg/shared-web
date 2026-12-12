@@ -160,6 +160,7 @@ Each script gets a section here, in this format:
 
 - **Root**: `[data-session-autosave]` (a `<form>`).
 - **Reads**: root `data-session-fields-url` (required), `data-text-saved`, `data-text-failed`; controls marked `data-autosave-field` with a `name`; optional `[data-autosave-status]` element.
+- **Writes**: root `data-save-state`: `saving` (a request is in flight), `saved` (the newest request returned 2xx), `failed` (the newest request returned non-2xx or errored). The attribute is absent until the first change. Only the newest request sets the final state; responses from earlier requests are ignored.
 - **Failure behavior**: without the script nothing autosaves and the form still submits its values. A failed save sets `data-save-state="failed"` and shows `data-text-failed`.
 
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
