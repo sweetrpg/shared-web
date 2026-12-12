@@ -7,8 +7,9 @@ import { safeInit } from './safe-init.js';
  * `data-session-fields-url` on `change`. The form keeps working without this script: submit
  * writes the same values. State is exposed as `data-save-state` on the root
  * (`saving`: a request is in flight; `saved`: the newest request returned 2xx; `failed`: the
- * newest request returned non-2xx or errored; absent before the first change) and, when a `[data-autosave-status]` element exists, as its
- * text from the root's `data-text-saved` / `data-text-failed`.
+ * newest request returned non-2xx or errored; absent before the first change) and, when a
+ * `[data-autosave-status]` element exists, as its text from the root's `data-text-saved` /
+ * `data-text-failed`.
  */
 export function initSessionAutosave(root, fetchFn) {
   const url = root.dataset.sessionFieldsUrl;
