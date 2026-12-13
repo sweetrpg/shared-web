@@ -163,6 +163,13 @@ Each script gets a section here, in this format:
 - **Writes**: root `data-save-state`: `saving` (a request is in flight), `saved` (the newest request returned 2xx), `failed` (the newest request returned non-2xx or errored). The attribute is absent until the first change. Only the newest request sets the final state; responses from earlier requests are ignored.
 - **Failure behavior**: without the script nothing autosaves and the form still submits its values. A failed save sets `data-save-state="failed"` and shows `data-text-failed`.
 
+### entity-picker.js
+
+- **Root**: `[data-entity-picker]`.
+- **Reads**: root `data-session-url` and `data-field-key` (both required; the key is the JSON property that receives the full id list, such as `publisherIds`), `data-entity-type`, `data-can-create` (`true` shows the "Create new" row when nothing matches), `data-create-label`, `data-label-remove-prefix`; inside the root `[data-chip-list]` with `.chip[data-id][data-name]` chips (each with `.chip-label` and `.chip-remove`), `.chip-add-trigger`, `.tag-picker` (with `.picker-filter`, `.tag-picker-cancel`, `.picker-results`), a `<template data-chip-template>` holding one empty chip, and `script.picker-options` holding `[{"id","name"}]`.
+- **Writes**: POSTs `{<data-field-key>: [ids]}` as JSON to `data-session-url` on every add, remove, or swap. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change. Dispatches `show-entity-create` (`detail.entityType`) on `document` for "Create new" and selects the option announced by `entity-created` (`detail.entityType`, `id`, `name`).
+- **Failure behavior**: without the script the picker controls stay inert and the chips render read-only. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
+
 ### tags-picker.js
 
 - **Root**: `[data-tags-picker]`.
