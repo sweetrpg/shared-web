@@ -170,6 +170,13 @@ Each script gets a section here, in this format:
 - **Writes**: POSTs `{<data-field-key>: [ids]}` as JSON to `data-session-url` on every add, remove, or swap. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change. Dispatches `show-entity-create` (`detail.entityType`) on `document` for "Create new" and selects the option announced by `entity-created` (`detail.entityType`, `id`, `name`).
 - **Failure behavior**: without the script the picker controls stay inert and the chips render read-only. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
 
+### properties-editor.js
+
+- **Root**: `[data-properties-editor]`.
+- **Reads**: root `data-session-url` (required), `data-vocabulary-url`, `data-text-separator` (between a property label and its value in a chip), `data-label-remove-prefix`, `data-err-add-name`. Inside the root: `[data-chip-list]` with `.chip[data-name][data-value][data-kind]` chips (each with a `.chip-remove`); `<template data-chip-template>` holding one empty chip (with `.chip-label` and `.chip-remove`); hooks `data-property="name-select|value-input|add|name-options"` (required; `name-options` is an `application/json` script holding `["property-key"]`, and the first `<option value="">` of `name-select` is kept as the placeholder); optional hooks `new-name`, `add-name`, `add-name-error` enable adding a property name.
+- **Writes**: POSTs `{"properties": [{"name","value","kind"}]}` as JSON to `data-session-url` on every add and remove, and `{"value": key}` (lowercase, dash-separated) to `data-vocabulary-url` for a new name. A name may repeat with a different value; an identical name and value pair is ignored. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change.
+- **Failure behavior**: without the script the add row stays inert and the chips render read-only. A failed save sets `data-save-state="failed"`; the chips stay as entered.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
