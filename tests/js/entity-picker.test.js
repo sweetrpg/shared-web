@@ -60,7 +60,9 @@ test('choosing an option adds a chip and posts the full id list', async () => {
   assert.equal(calls[0].url, '/catalog/volumes/new/edit/session/associations');
   assert.deepEqual(calls[0].body, { publisherIds: ['p1', 'p3'] });
   assert.equal(field.dataset.saveState, 'saved');
-  assert.equal(field.querySelector('.chip[data-id="p3"] .chip-remove').title, 'Remove Betamax');
+  const remove = field.querySelector('.chip[data-id="p3"] .chip-remove');
+  assert.equal(remove.title, 'Remove Betamax');
+  assert.equal(remove.getAttribute('aria-label'), 'Remove Betamax');
 });
 
 test('removing a chip posts the shortened list', async () => {
@@ -109,6 +111,23 @@ test('clicking a chip swaps it in place for another option', async () => {
   await flush();
   assert.deepEqual(ids(field), ['p2']);
   assert.deepEqual(calls[0], { publisherIds: ['p2'] });
+});
+
+test('removing the chip being edited closes the picker so the next choice adds a chip', async () => {
+  const calls = [];
+  const { field, click, type, flush } = setup(async (url, opts) => {
+    calls.push(JSON.parse(opts.body));
+    return { ok: true };
+  });
+  click(field.querySelector('.chip-label'));
+  click(field.querySelector('.chip-remove'));
+  assert.equal(field.querySelector('.tag-picker').hidden, true);
+  click(field.querySelector('.chip-add-trigger'));
+  type('beta');
+  click(field.querySelector('.picker-results li'));
+  await flush();
+  assert.deepEqual(ids(field), ['p2']);
+  assert.deepEqual(calls.at(-1), { publisherIds: ['p2'] });
 });
 
 test('no match without create permission shows no list', () => {
