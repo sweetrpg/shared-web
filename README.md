@@ -202,6 +202,20 @@ Each script gets a section here, in this format:
 - **Writes**: root `data-submitting`, set on the first submit and cleared only when the page is restored from the back/forward cache. Enter in a text-like `<input>` (`text`, `search`, `email`, `url`, `tel`, `password`, `number`, and the date and time types) is cancelled; a `<textarea>`, checkbox, radio, file input, and buttons are unaffected. A second submit while `data-submitting` is set is cancelled. Because the mark is never cleared otherwise, the script suits forms the server validates in full (`novalidate`); a form the browser can refuse to submit would stay locked after a refused attempt.
 - **Failure behavior**: without the script Enter in an input can submit the form and a double click can send two requests. Frontends that need either guarantee also keep the server side idempotent or tolerant.
 
+### cover-upload.js
+
+- **Root**: `[data-cover-upload]`, a wrapper holding the cover image, its controls, and the error line.
+- **Reads**: root `data-assets-url`, `data-user-sub` (the owner, already sanitized), `data-session-url` (required), `data-staged-id` (the staged cover already in the session, or empty), `data-live-cover-path` (restored when the staged cover is removed), `data-discard-form-id` (a form whose submit deletes a staged cover), `data-max-bytes` (default 5 MB), and `data-err-type|size|upload|auth|limit|unavailable|network|record|remove`. Hooks `data-cover="image|input|remove|error"` are all required (`input` is a file input).
+- **Writes**: uploads the file to `<assets-url>/asset/cover-staged/<owner>-<n>` (a new name every time) with credentials, then POSTs `{"assetId": "<owner>-<n>"}` as JSON to `data-session-url`; removing posts `{"assetId": ""}`. Deletes the previous staged file on replacement and removal, and a just-uploaded file the session refused. Root `data-save-state`: `saved` or `failed`. A status error shows the text plus `(HTTP <status>)`: 401 and 403 `auth`, 409 `limit` (pending upload limit), 502, 503, 504 `unavailable`, else `upload`.
+- **Failure behavior**: without the script the upload and remove controls do nothing; the page still submits without a cover. A failed upload or save shows its error and keeps the other values.
+
+### samples-upload.js
+
+- **Root**: `[data-samples-upload]`.
+- **Reads**: root `data-assets-url`, `data-user-sub`, `data-session-url` (required), `data-max-samples` (default 5), `data-max-bytes` (default 5 MB), `data-text-alt` (a chip's image alt and the name in its remove label), `data-label-remove-prefix`, and `data-err-cap` (with `{n}`), `data-err-type|size|upload|auth|limit|unavailable|network|save`. Hooks `data-samples="input|list|error|trigger"` are required (`input` is a file input, `list` holds the chips, `trigger` is the visible upload label, which gets `aria-disabled` at the cap); `<template data-sample-chip-template>` holds one empty chip with `img.chip-thumbnail` and `.chip-remove`.
+- **Writes**: uploads each file to `<assets-url>/asset/sample-staged/<owner>-<n>` with credentials, then POSTs `{"sampleAssetIds": [...]}` (the full list) as JSON to `data-session-url`. A chip stays only if the session accepted the list; otherwise it is removed and its file deleted. Removing a chip posts the shorter list, then deletes its file; a refused removal restores the chip. Root `data-save-state`: `saved` or `failed`. Status errors map as for `cover-upload.js`.
+- **Failure behavior**: without the script the controls do nothing; the page still submits without samples.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
