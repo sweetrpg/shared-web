@@ -59,13 +59,20 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
     chip.dataset.name = option.name;
     chip.querySelector('.chip-label').textContent = option.name;
     const removeBtn = chip.querySelector('.chip-remove');
-    if (removeBtn) removeBtn.title = `${field.dataset.labelRemovePrefix ?? ''}${option.name}`;
+    if (removeBtn) {
+      const label = `${field.dataset.labelRemovePrefix ?? ''}${option.name}`;
+      removeBtn.title = label;
+      removeBtn.setAttribute('aria-label', label);
+    }
   }
 
   function bindChip(chip) {
     chip.querySelector('.chip-label').addEventListener('click', () => openPicker(chip));
     chip.querySelector('.chip-remove').addEventListener('click', (event) => {
       event.stopPropagation();
+      // Removing the chip an open picker is editing would leave that picker committing into a
+      // detached node, so the choice would never be added or posted.
+      if (chip === editingChip) closePicker();
       chip.remove();
       autosave();
     });
