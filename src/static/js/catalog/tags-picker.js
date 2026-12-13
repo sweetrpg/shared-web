@@ -97,7 +97,9 @@ export function initTagsPicker(field, fetchFn, doc = field.ownerDocument) {
   }
 
   function commit(raw) {
-    const name = raw.trim();
+    const typed = raw.trim();
+    // Reuse the known spelling so "Horror" never creates a duplicate of "horror".
+    const name = options.find((o) => o.toLowerCase() === typed.toLowerCase()) ?? typed;
     const taken = names().some((n) => n.toLowerCase() === name.toLowerCase());
     if (name && !taken) {
       addChip(name);

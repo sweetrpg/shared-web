@@ -100,6 +100,20 @@ test('the vocabulary is not grown when the role cannot add tags', async () => {
   assert.deepEqual(urls, ['/catalog/volumes/new/edit/session/fields']);
 });
 
+test('a typed tag matching a known one in another case uses the known spelling', async () => {
+  const calls = [];
+  const { field, click, type, enter, flush } = setup(async (url, opts) => {
+    calls.push({ url, body: JSON.parse(opts.body) });
+    return { ok: true };
+  });
+  click(field.querySelector('.chip-add-trigger'));
+  type('Horror');
+  enter();
+  await flush();
+  assert.deepEqual(names(field), ['fantasy', 'horror']);
+  assert.equal(calls.filter((c) => c.url.endsWith('/vocabulary/tag')).length, 0);
+});
+
 test('a tag already selected is not added twice, ignoring case', async () => {
   let called = false;
   const { field, click, type, enter, flush } = setup(async () => {
