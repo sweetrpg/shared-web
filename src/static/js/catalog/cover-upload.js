@@ -13,7 +13,7 @@ const HOOKS = ['image', 'input', 'remove', 'error'];
  * Stages a cover image. Choosing a file uploads it to assets-web as `cover-staged/<owner>-<n>`
  * (a new name each time, so one submission's file is never overwritten by another), records the
  * name in the edit session, previews it, and deletes the file it replaces. Removing the staged
- * cover deletes the file, clears the session, and restores the live cover.
+ * cover deletes the file, clears the session, and restores the live cover (or the placeholder).
  *
  * Hooks inside the root: `data-cover="image|input|remove|error"`. Text comes from `data-err-*`.
  * State is exposed as `data-save-state` on the root (`saved` | `failed`).
@@ -32,6 +32,8 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
   }
   const maxBytes = Number(root.dataset.maxBytes) || DEFAULT_MAX_BYTES;
   const liveURL = root.dataset.liveCoverPath ? `${assetsURL}/${root.dataset.liveCoverPath}` : '';
+  // After a removal the preview shows the live cover, or the placeholder when there is none.
+  const placeholderURL = root.dataset.placeholderUrl ?? '';
   const stagedURL = (id) => `${assetsURL}/asset/cover-staged/${id}`;
   let currentId = root.dataset.stagedId ?? '';
 
@@ -120,6 +122,7 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
     discardStaged(fetchFn, stagedURL(id));
     setStaged('');
     if (liveURL) el.image.src = `${liveURL}?t=${Date.now()}`;
+    else if (placeholderURL) el.image.src = placeholderURL;
     root.dataset.saveState = 'saved';
   });
 

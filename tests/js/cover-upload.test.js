@@ -128,6 +128,17 @@ test('removing the staged cover clears the session, deletes the file, and restor
   assert.equal(q('remove').hidden, true);
 });
 
+test('removing with no live cover shows the placeholder', async () => {
+  const dom = new JSDOM(
+    html('auth0-abc-5').replace('data-live-cover-path="asset/cover/live.png"', 'data-placeholder-url="https://s.example/p.png"'),
+  );
+  const root = dom.window.document.getElementById('f');
+  initCoverUpload(root, async () => ({ ok: true, status: 200 }));
+  root.querySelector('[data-cover="remove"]').dispatchEvent(new dom.window.MouseEvent('click'));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(root.querySelector('[data-cover="image"]').src, 'https://s.example/p.png');
+});
+
 test('discarding the draft deletes a staged cover', async () => {
   const { list, fn } = calls();
   const { document, dom } = setup(fn, 'auth0-abc-9');
