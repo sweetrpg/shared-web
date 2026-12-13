@@ -1,3 +1,22 @@
+## [0.27.0] - 2026-12-13
+
+### 🚀 Features
+
+- *(catalog)* Add session-autosave script
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Ignore stale autosave responses and unnamed controls
+
+### 🎨 Styling
+
+- *(catalog)* Wrap session-autosave header comment at 100 columns
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.26.0
+- Grant id-token to release and deploy workflow callers
+- Call the shared lockfile update workflow
 ## [0.26.0] - 2026-12-11
 
 ### 🚀 Features
