@@ -1,3 +1,33 @@
+## [0.28.0] - 2026-12-13
+
+### 🚀 Features
+
+- *(catalog)* Add entity-picker script for system, publisher, studio and license links
+- *(catalog)* Add properties-editor script
+- *(catalog)* Add tags-picker script
+- *(catalog)* Add credits-dialog script
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Close entity picker when its chip is removed, label remove button
+- *(catalog)* Label the tags picker's remove button
+- *(catalog)* Match typed tags to known spelling case-insensitively
+
+### 🚜 Refactor
+
+- *(catalog)* Share one remove-button label across the hosted scripts
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.27.0
+- Drop the pull_request trigger from tag-release
+
+### 💼 Other
+
+- Develop into feat/tags-picker-script
+- Develop into feat/properties-script
+- Develop into feat/credits-dialog-script
+- Develop into feat/properties-script
 ## [0.27.0] - 2026-12-13
 
 ### 🚀 Features

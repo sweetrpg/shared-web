@@ -150,6 +150,10 @@ logged and contained, and the root gets `data-script-state="ready"` or `"failed"
 runs, its root has no `data-script-state`, so frontend CSS keeps controls that need the script
 inert or hidden.
 
+Chip remove buttons get their `title` and `aria-label` from `labels.js`: the root's
+`data-label-remove-prefix` and the item's name joined by one space (`Remove` and `Remove ` both
+give `Remove Ann`). Frontends render the same text on server-rendered chips' remove buttons.
+
 Each script gets a section here, in this format:
 
 - **Root**: selector the script initializes from.
@@ -162,6 +166,34 @@ Each script gets a section here, in this format:
 - **Reads**: root `data-session-fields-url` (required), `data-text-saved`, `data-text-failed`; controls marked `data-autosave-field` with a `name`; optional `[data-autosave-status]` element.
 - **Writes**: root `data-save-state`: `saving` (a request is in flight), `saved` (the newest request returned 2xx), `failed` (the newest request returned non-2xx or errored). The attribute is absent until the first change. Only the newest request sets the final state; responses from earlier requests are ignored.
 - **Failure behavior**: without the script nothing autosaves and the form still submits its values. A failed save sets `data-save-state="failed"` and shows `data-text-failed`.
+
+### entity-picker.js
+
+- **Root**: `[data-entity-picker]`.
+- **Reads**: root `data-session-url` and `data-field-key` (both required; the key is the JSON property that receives the full id list, such as `publisherIds`), `data-entity-type`, `data-can-create` (`true` shows the "Create new" row when nothing matches), `data-create-label`, `data-label-remove-prefix`; inside the root `[data-chip-list]` with `.chip[data-id][data-name]` chips (each with `.chip-label` and `.chip-remove`), `.chip-add-trigger`, `.tag-picker` (with `.picker-filter`, `.tag-picker-cancel`, `.picker-results`), a `<template data-chip-template>` holding one empty chip, and `script.picker-options` holding `[{"id","name"}]`.
+- **Writes**: POSTs `{<data-field-key>: [ids]}` as JSON to `data-session-url` on every add, remove, or swap. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change. Dispatches `show-entity-create` (`detail.entityType`) on `document` for "Create new" and selects the option announced by `entity-created` (`detail.entityType`, `id`, `name`).
+- **Failure behavior**: without the script the picker controls stay inert and the chips render read-only. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
+
+### properties-editor.js
+
+- **Root**: `[data-properties-editor]`.
+- **Reads**: root `data-session-url` (required), `data-vocabulary-url`, `data-text-separator` (between a property label and its value in a chip), `data-label-remove-prefix`, `data-err-add-name`. Inside the root: `[data-chip-list]` with `.chip[data-name][data-value][data-kind]` chips (each with a `.chip-remove`); `<template data-chip-template>` holding one empty chip (with `.chip-label` and `.chip-remove`); hooks `data-property="name-select|value-input|add|name-options"` (required; `name-options` is an `application/json` script holding `["property-key"]`, and the first `<option value="">` of `name-select` is kept as the placeholder); optional hooks `new-name`, `add-name`, `add-name-error` enable adding a property name.
+- **Writes**: POSTs `{"properties": [{"name","value","kind"}]}` as JSON to `data-session-url` on every add and remove, and `{"value": key}` (lowercase, dash-separated) to `data-vocabulary-url` for a new name. A name may repeat with a different value; an identical name and value pair is ignored. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change.
+- **Failure behavior**: without the script the add row stays inert and the chips render read-only. A failed save sets `data-save-state="failed"`; the chips stay as entered.
+
+### credits-dialog.js
+
+- **Root**: `[data-credits-dialog]`.
+- **Reads**: root `data-session-url` (required), `data-vocabulary-url`, `data-can-create`, `data-create-label`, `data-label-add-many` (with `{n}`), `data-label-update`, `data-label-remove-prefix`, `data-err-save`, `data-err-add-type`, `data-text-separator` (between person name and role in a chip label). Inside the root: `[data-chip-list]` with `.chip[data-person-id][data-person-name][data-contribution-type]` chips (each with `.chip-label` and `.chip-remove`); `<template data-credit-chip-template>` and `<template data-pending-chip-template>`, each holding one empty chip; and hooks `data-credits="open|dialog|cancel|type-select|person-filter|person-results|confirm|pending|save-error|person-options|type-options"` (all required; the two options are `application/json` scripts, people as `[{"id","name"}]`, types as `["name"]`). Optional hooks `new-type`, `add-type`, `add-type-error` enable adding a contribution type; the first `<option value="">` of `type-select` is kept as the placeholder.
+- **Writes**: POSTs `{"credits": [{"personId","contributionType"}]}` as JSON to `data-session-url` on confirm and on chip removal, and `{"value": type}` to `data-vocabulary-url` for a new type. A rejected save rolls the chips back and shows `save-error`. Root `data-save-state`: `saved` or `failed` for the newest credits request. Dispatches `show-entity-create` with `detail.entityType` `person` and selects the person announced by `entity-created`.
+- **Failure behavior**: without the script the dialog stays hidden and its open button inert; chips render read-only. A failed save sets `data-save-state="failed"`.
+
+### tags-picker.js
+
+- **Root**: `[data-tags-picker]`.
+- **Reads**: root `data-session-fields-url` (required), `data-vocabulary-url`, `data-can-add-tag` (`true` also posts a new tag to the vocabulary), `data-label-add-prefix` and `data-label-add-suffix` (the "Add" row text around the typed query), `data-label-remove-prefix`; inside the root `[data-chip-list]` with `.chip[data-name]` chips (each with `.chip-label` and `.chip-remove`), `.chip-add-trigger`, `.tag-picker` (with `.picker-filter`, `.tag-picker-cancel`, `.picker-results`), a `<template data-chip-template>` holding one empty chip, optional `[data-tags-input]`, and `script.picker-options` holding `["name", ...]`.
+- **Writes**: POSTs `{"tags": [names]}` as JSON to `data-session-fields-url` on every change, and `{"value": name}` to `data-vocabulary-url` for a tag the vocabulary did not know (best effort). Mirrors the names, comma-joined, into `[data-tags-input]`. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change.
+- **Failure behavior**: without the script the picker controls stay inert and the chips render read-only; the hidden input keeps its server-rendered value. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
 
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
