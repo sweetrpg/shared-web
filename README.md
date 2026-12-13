@@ -177,6 +177,13 @@ Each script gets a section here, in this format:
 - **Writes**: POSTs `{"credits": [{"personId","contributionType"}]}` as JSON to `data-session-url` on confirm and on chip removal, and `{"value": type}` to `data-vocabulary-url` for a new type. A rejected save rolls the chips back and shows `save-error`. Root `data-save-state`: `saved` or `failed` for the newest credits request. Dispatches `show-entity-create` with `detail.entityType` `person` and selects the person announced by `entity-created`.
 - **Failure behavior**: without the script the dialog stays hidden and its open button inert; chips render read-only. A failed save sets `data-save-state="failed"`.
 
+### tags-picker.js
+
+- **Root**: `[data-tags-picker]`.
+- **Reads**: root `data-session-fields-url` (required), `data-vocabulary-url`, `data-can-add-tag` (`true` also posts a new tag to the vocabulary), `data-label-add-prefix` and `data-label-add-suffix` (the "Add" row text around the typed query), `data-label-remove-prefix`; inside the root `[data-chip-list]` with `.chip[data-name]` chips (each with `.chip-label` and `.chip-remove`), `.chip-add-trigger`, `.tag-picker` (with `.picker-filter`, `.tag-picker-cancel`, `.picker-results`), a `<template data-chip-template>` holding one empty chip, optional `[data-tags-input]`, and `script.picker-options` holding `["name", ...]`.
+- **Writes**: POSTs `{"tags": [names]}` as JSON to `data-session-fields-url` on every change, and `{"value": name}` to `data-vocabulary-url` for a tag the vocabulary did not know (best effort). Mirrors the names, comma-joined, into `[data-tags-input]`. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change.
+- **Failure behavior**: without the script the picker controls stay inert and the chips render read-only; the hidden input keeps its server-rendered value. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
