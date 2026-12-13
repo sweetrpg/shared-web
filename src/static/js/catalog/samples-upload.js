@@ -1,0 +1,161 @@
+import { safeInit } from './safe-init.js';
+import {
+  DEFAULT_MAX_BYTES,
+  discardStaged,
+  stagedName,
+  uploadErrorKey,
+  validateImage,
+  withCount,
+} from './upload-common.js';
+import { removeLabel } from './labels.js';
+
+const HOOKS = ['input', 'list', 'error', 'trigger'];
+const DEFAULT_MAX_SAMPLES = 5;
+
+/**
+ * Stages sample images. Each chosen file uploads to assets-web as `sample-staged/<owner>-<n>`,
+ * and the full list of staged names is posted to the edit session as `{sampleAssetIds: [...]}`.
+ * A chip is kept only if the session accepted the list; otherwise it is removed again and the
+ * file deleted. Removing a chip posts the shorter list, then deletes the file.
+ *
+ * Hooks inside the root: `data-samples="input|list|error|trigger"`; chips are cloned from
+ * `<template data-sample-chip-template>` (with `img.chip-thumbnail`, `.chip-remove`). Text comes
+ * from `data-err-*` (`data-err-cap` takes `{n}`), `data-text-alt`, and `data-label-remove-prefix`.
+ * State is exposed as `data-save-state` on the root (`saved` | `failed`).
+ */
+export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
+  const assetsURL = root.dataset.assetsUrl;
+  const owner = root.dataset.userSub;
+  const sessionURL = root.dataset.sessionUrl;
+  if (!assetsURL || !owner || !sessionURL) {
+    throw new Error('data-assets-url, data-user-sub and data-session-url are required');
+  }
+  const el = {};
+  for (const hook of HOOKS) {
+    el[hook] = root.querySelector(`[data-samples="${hook}"]`);
+    if (!el[hook]) throw new Error(`samples upload hook missing: ${hook}`);
+  }
+  const chipTemplate = root.querySelector('template[data-sample-chip-template]');
+  if (!chipTemplate) throw new Error('samples upload markup is incomplete');
+  const maxSamples = Number(root.dataset.maxSamples) || DEFAULT_MAX_SAMPLES;
+  const maxBytes = Number(root.dataset.maxBytes) || DEFAULT_MAX_BYTES;
+  const stagedURL = (id) => `${assetsURL}/asset/sample-staged/${id}`;
+  let latest = 0;
+
+  const chips = () => [...el.list.querySelectorAll('.chip')];
+  const ids = () => chips().map((chip) => chip.dataset.id);
+
+  const showError = (key, status) => {
+    const raw = root.dataset[`err${key[0].toUpperCase()}${key.slice(1)}`] ?? '';
+    const text = key === 'cap' ? withCount(raw, maxSamples) : raw;
+    el.error.textContent = status ? `${text} (HTTP ${status})` : text;
+    el.error.hidden = false;
+  };
+  const clearError = () => {
+    el.error.hidden = true;
+    el.error.textContent = '';
+  };
+
+  function updateUploadEnabled() {
+    const atCap = chips().length >= maxSamples;
+    el.trigger.setAttribute('aria-disabled', atCap ? 'true' : 'false');
+    el.input.disabled = atCap;
+  }
+
+  async function saveList() {
+    const id = ++latest;
+    let ok = false;
+    try {
+      const res = await fetchFn(sessionURL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sampleAssetIds: ids() }),
+        credentials: 'include',
+      });
+      ok = res.ok;
+    } catch {
+      // ok stays false
+    }
+    if (id === latest) root.dataset.saveState = ok ? 'saved' : 'failed';
+    return ok;
+  }
+
+  function bindRemove(chip) {
+    chip.querySelector('.chip-remove').addEventListener('click', async () => {
+      const next = chip.nextSibling;
+      chip.remove();
+      updateUploadEnabled();
+      if (await saveList()) {
+        discardStaged(fetchFn, stagedURL(chip.dataset.id));
+        return;
+      }
+      el.list.insertBefore(chip, next);
+      updateUploadEnabled();
+      showError('save');
+    });
+  }
+
+  function addChip(id) {
+    const chip = chipTemplate.content.firstElementChild.cloneNode(true);
+    chip.dataset.id = id;
+    const img = chip.querySelector('.chip-thumbnail');
+    img.src = stagedURL(id);
+    img.alt = root.dataset.textAlt ?? '';
+    const remove = chip.querySelector('.chip-remove');
+    const label = removeLabel(root, root.dataset.textAlt ?? '');
+    remove.title = label;
+    remove.setAttribute('aria-label', label);
+    bindRemove(chip);
+    el.list.appendChild(chip);
+    return chip;
+  }
+
+  el.list.querySelectorAll('.chip .chip-remove').forEach((button) => bindRemove(button.closest('.chip')));
+  updateUploadEnabled();
+
+  el.input.addEventListener('change', async () => {
+    const file = el.input.files?.[0];
+    if (!file) return;
+    clearError();
+    if (chips().length >= maxSamples) {
+      showError('cap');
+      el.input.value = '';
+      return;
+    }
+    const problem = validateImage(file, maxBytes);
+    if (problem) {
+      showError(problem);
+      el.input.value = '';
+      return;
+    }
+    const id = stagedName(owner);
+    const body = new doc.defaultView.FormData();
+    body.append('file', file);
+    let chip;
+    try {
+      const upload = await fetchFn(stagedURL(id), { method: 'POST', body, credentials: 'include' });
+      if (!upload.ok) {
+        showError(uploadErrorKey(upload.status), upload.status);
+        return;
+      }
+      chip = addChip(id);
+      updateUploadEnabled();
+      if (!(await saveList())) {
+        chip.remove();
+        updateUploadEnabled();
+        discardStaged(fetchFn, stagedURL(id));
+        showError('save');
+      }
+    } catch {
+      chip?.remove();
+      updateUploadEnabled();
+      showError('network');
+    } finally {
+      el.input.value = '';
+    }
+  });
+}
+
+if (typeof document !== 'undefined') {
+  safeInit('[data-samples-upload]', (root) => initSamplesUpload(root, fetch.bind(window)));
+}

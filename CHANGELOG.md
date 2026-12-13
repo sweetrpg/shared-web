@@ -1,3 +1,18 @@
+## [0.29.0] - 2026-12-13
+
+### 🚀 Features
+
+- *(catalog)* Add submit-guard script
+- *(catalog)* Add cover-upload and samples-upload scripts
+- *(catalog)* Show a placeholder when a removed cover has no live one
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Limit the submit guard's Enter cancel to text-like inputs
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.28.0
 ## [0.28.0] - 2026-12-13
 
 ### 🚀 Features
