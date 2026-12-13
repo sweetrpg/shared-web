@@ -195,6 +195,13 @@ Each script gets a section here, in this format:
 - **Writes**: POSTs `{"tags": [names]}` as JSON to `data-session-fields-url` on every change, and `{"value": name}` to `data-vocabulary-url` for a tag the vocabulary did not know (best effort). Mirrors the names, comma-joined, into `[data-tags-input]`. Root `data-save-state`: `saved` or `failed` for the newest request, absent before the first change.
 - **Failure behavior**: without the script the picker controls stay inert and the chips render read-only; the hidden input keeps its server-rendered value. A failed save sets `data-save-state="failed"`; the chips stay as chosen.
 
+### submit-guard.js
+
+- **Root**: `[data-submit-guard]` (a `<form>`).
+- **Reads**: nothing beyond the root.
+- **Writes**: root `data-submitting`, set on the first submit and cleared when the page is restored from the back/forward cache. Enter in a single-line `<input>` is cancelled; a `<textarea>` and buttons are unaffected. A second submit while `data-submitting` is set is cancelled.
+- **Failure behavior**: without the script Enter in an input can submit the form and a double click can send two requests. Frontends that need either guarantee also keep the server side idempotent or tolerant.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
