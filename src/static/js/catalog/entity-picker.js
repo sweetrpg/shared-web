@@ -1,3 +1,4 @@
+import { removeLabel } from './labels.js';
 import { safeInit } from './safe-init.js';
 
 const MAX_RESULTS = 8;
@@ -60,7 +61,7 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
     chip.querySelector('.chip-label').textContent = option.name;
     const removeBtn = chip.querySelector('.chip-remove');
     if (removeBtn) {
-      const label = `${field.dataset.labelRemovePrefix ?? ''}${option.name}`;
+      const label = removeLabel(field, option.name);
       removeBtn.title = label;
       removeBtn.setAttribute('aria-label', label);
     }

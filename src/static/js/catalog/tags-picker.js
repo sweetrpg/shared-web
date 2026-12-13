@@ -1,3 +1,4 @@
+import { removeLabel } from './labels.js';
 import { safeInit } from './safe-init.js';
 
 const MAX_RESULTS = 8;
@@ -69,7 +70,7 @@ export function initTagsPicker(field, fetchFn, doc = field.ownerDocument) {
     chip.dataset.name = name;
     chip.querySelector('.chip-label').textContent = name;
     const removeBtn = chip.querySelector('.chip-remove');
-    const label = `${field.dataset.labelRemovePrefix ?? ''}${name}`;
+    const label = removeLabel(field, name);
     removeBtn.title = label;
     removeBtn.setAttribute('aria-label', label);
     bindChip(chip);

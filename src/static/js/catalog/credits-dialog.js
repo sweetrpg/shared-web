@@ -1,3 +1,4 @@
+import { removeLabel } from './labels.js';
 import { safeInit } from './safe-init.js';
 
 const MAX_RESULTS = 8;
@@ -37,7 +38,6 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
   }
   const canCreate = field.dataset.canCreate === 'true';
   const separator = field.dataset.textSeparator ?? ' ';
-  const removeLabel = (name) => `${field.dataset.labelRemovePrefix ?? ''} ${name}`.trim();
 
   const personOptions = JSON.parse(el['person-options'].textContent || '[]');
   let typeOptions = JSON.parse(el['type-options'].textContent || '[]');
@@ -113,8 +113,8 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
     chip.dataset.contributionType = type;
     chip.querySelector('.chip-label').textContent = chipLabel(personName, type);
     const remove = chip.querySelector('.chip-remove');
-    remove.title = removeLabel(personName);
-    remove.setAttribute('aria-label', removeLabel(personName));
+    remove.title = removeLabel(field, personName);
+    remove.setAttribute('aria-label', removeLabel(field, personName));
   }
 
   function addChip(personId, personName, type) {
@@ -133,8 +133,8 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
       const chip = pendingTemplate.content.firstElementChild.cloneNode(true);
       chip.querySelector('.chip-label').textContent = person.name;
       const rm = chip.querySelector('.chip-remove');
-      rm.title = removeLabel(person.name);
-      rm.setAttribute('aria-label', removeLabel(person.name));
+      rm.title = removeLabel(field, person.name);
+      rm.setAttribute('aria-label', removeLabel(field, person.name));
       rm.addEventListener('click', () => {
         selectedPeople = selectedPeople.filter((p) => p.id !== person.id);
         renderPending();
