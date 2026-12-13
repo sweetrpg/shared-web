@@ -5,6 +5,7 @@ import { initSubmitGuard } from '../../src/static/js/catalog/submit-guard.js';
 
 const html = `<form id="f" data-submit-guard>
   <input id="title" name="title"><input id="filter" type="text">
+  <input id="agree" type="checkbox"><input id="pick" type="file"><input id="email" type="email">
   <textarea id="notes" name="notes"></textarea>
   <button id="go" type="submit">Go</button></form>`;
 
@@ -30,6 +31,13 @@ test('Enter in a text input is cancelled', () => {
   const { key } = setup();
   assert.equal(key('title').defaultPrevented, true);
   assert.equal(key('filter').defaultPrevented, true);
+});
+
+test('Enter in other text-like types is cancelled; checkbox and file inputs are left alone', () => {
+  const { key } = setup();
+  assert.equal(key('email').defaultPrevented, true);
+  assert.equal(key('agree').defaultPrevented, false);
+  assert.equal(key('pick').defaultPrevented, false);
 });
 
 test('Enter in a textarea and other keys in an input are left alone', () => {
