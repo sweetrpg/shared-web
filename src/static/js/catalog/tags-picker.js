@@ -68,7 +68,10 @@ export function initTagsPicker(field, fetchFn, doc = field.ownerDocument) {
     const chip = chipTemplate.content.firstElementChild.cloneNode(true);
     chip.dataset.name = name;
     chip.querySelector('.chip-label').textContent = name;
-    chip.querySelector('.chip-remove').title = `${field.dataset.labelRemovePrefix ?? ''}${name}`;
+    const removeBtn = chip.querySelector('.chip-remove');
+    const label = `${field.dataset.labelRemovePrefix ?? ''}${name}`;
+    removeBtn.title = label;
+    removeBtn.setAttribute('aria-label', label);
     bindChip(chip);
     chipList.insertBefore(chip, addTrigger);
     if (!options.includes(name)) options.push(name);

@@ -55,6 +55,9 @@ test('picking a known tag adds it and posts the full list', async () => {
   assert.equal(calls[0].url, '/catalog/volumes/new/edit/session/fields');
   assert.deepEqual(calls[0].body, { tags: ['fantasy', 'horror'] });
   assert.equal(field.querySelector('[data-tags-input]').value, 'fantasy,horror');
+  const remove = field.querySelectorAll('.chip-remove')[1];
+  assert.equal(remove.title, 'Remove horror');
+  assert.equal(remove.getAttribute('aria-label'), 'Remove horror');
   assert.equal(field.dataset.saveState, 'saved');
 });
 
