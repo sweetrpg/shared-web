@@ -1,3 +1,4 @@
+import { removeLabel } from './labels.js';
 import { safeInit } from './safe-init.js';
 
 const HOOKS = ['name-select', 'value-input', 'add', 'name-options'];
@@ -98,7 +99,7 @@ export function initPropertiesEditor(field, fetchFn, doc = field.ownerDocument) 
     chip.querySelector('.chip-label').textContent =
       `${humanizePropertyKey(name)}${separator}${value}`;
     const remove = chip.querySelector('.chip-remove');
-    const label = `${field.dataset.labelRemovePrefix ?? ''}${humanizePropertyKey(name)}`;
+    const label = removeLabel(field, humanizePropertyKey(name));
     remove.title = label;
     remove.setAttribute('aria-label', label);
     bindRemove(remove);

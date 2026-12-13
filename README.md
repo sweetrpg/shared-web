@@ -150,6 +150,10 @@ logged and contained, and the root gets `data-script-state="ready"` or `"failed"
 runs, its root has no `data-script-state`, so frontend CSS keeps controls that need the script
 inert or hidden.
 
+Chip remove buttons get their `title` and `aria-label` from `labels.js`: the root's
+`data-label-remove-prefix` and the item's name joined by one space (`Remove` and `Remove ` both
+give `Remove Ann`). Frontends render the same text on server-rendered chips' remove buttons.
+
 Each script gets a section here, in this format:
 
 - **Root**: selector the script initializes from.
