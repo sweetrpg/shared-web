@@ -1,3 +1,12 @@
+## [0.29.1] - 2026-12-14
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Style the new-volume page and space the Add volume button
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.29.0
 ## [0.29.0] - 2026-12-13
 
 ### 🚀 Features
