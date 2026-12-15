@@ -20,9 +20,16 @@ export function validateImage(file, maxBytes = DEFAULT_MAX_BYTES) {
   return null;
 }
 
-/** A staged name unique per upload for one owner: `<owner>-<n>`. */
+let lastStamp = 0;
+
+/**
+ * A staged name unique per upload for one owner: `<owner>-<n>`, where `n` is the time in
+ * milliseconds and always larger than the last one issued, so two uploads in the same
+ * millisecond still get different names.
+ */
 export function stagedName(owner, now = Date.now()) {
-  return `${owner}-${now}`;
+  lastStamp = Math.max(now, lastStamp + 1);
+  return `${owner}-${lastStamp}`;
 }
 
 /** Best-effort delete of a staged file; a failure is left to assets-web's reclaim job. */
@@ -33,4 +40,14 @@ export function discardStaged(fetchFn, url, options = {}) {
 /** `message` with `{n}` replaced by `n`. */
 export function withCount(message, n) {
   return (message ?? '').replace('{n}', String(n));
+}
+
+/** Runs async tasks one at a time, in order; a task's error does not stop the queue. */
+export function serialQueue() {
+  let tail = Promise.resolve();
+  return (task) => {
+    const run = tail.then(task);
+    tail = run.catch(() => {});
+    return run;
+  };
 }
