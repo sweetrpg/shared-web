@@ -6,7 +6,7 @@ import { initCreditsDialog } from '../../src/static/js/catalog/credits-dialog.js
 const html = `<div id="f" data-credits-dialog data-session-url="/c/volumes/new/edit/session/credits"
   data-vocabulary-url="/c/volumes/new/edit/vocabulary/contribution-type" data-can-create="true"
   data-create-label="Create new" data-label-add-many="Add {n} people" data-label-update="Update"
-  data-label-remove-prefix="Remove" data-err-save="Not saved" data-err-add-type="No type"
+  data-label-remove-prefix="Remove" data-err-save="Not saved" data-err-duplicate="Already credited" data-err-add-type="No type"
   data-text-separator=" - ">
   <div data-chip-list>
     <span class="chip" data-person-id="p1" data-person-name="Ann" data-contribution-type="Author"><span class="chip-label">Ann - Author</span><button type="button" class="chip-remove"></button></span>
@@ -180,6 +180,95 @@ test('a rejected contribution type shows the add-type error', async () => {
   await flush();
   assert.equal(q('add-type-error').textContent, 'No type');
   assert.equal(q('add-type-error').hidden, false);
+});
+
+const key = (window, el, k) =>
+  el.dispatchEvent(new window.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+test('Enter in the person filter picks the single match and does not confirm', async () => {
+  const list = [];
+  const { q, click, type, pickRole, flush, chips, window } = setup(async (url, opts = {}) => {
+    list.push({ url, method: opts.method });
+    return { ok: true, status: 200 };
+  });
+  click(q('open'));
+  pickRole('Artist');
+  type('bobb');
+  key(window, q('person-filter'), 'Enter');
+  await flush();
+  assert.equal(q('pending').querySelectorAll('.chip').length, 1);
+  assert.equal(q('dialog').hidden, false);
+  assert.deepEqual(chips(), ['p1:Author']);
+  assert.equal(list.length, 0);
+});
+
+test('Enter in the new-type input adds the type and does not confirm', async () => {
+  const urls = [];
+  const { q, click, flush, chips, window } = setup(async (url) => {
+    urls.push(url);
+    return { ok: true, json: async () => ({ values: ['Author', 'Artist', 'Editor'] }) };
+  });
+  click(q('open'));
+  q('new-type').value = 'Editor';
+  key(window, q('new-type'), 'Enter');
+  await flush();
+  assert.deepEqual(urls, ['/c/volumes/new/edit/vocabulary/contribution-type']);
+  assert.equal(q('type-select').value, 'Editor');
+  assert.deepEqual(chips(), ['p1:Author']);
+  assert.equal(q('dialog').hidden, false);
+});
+
+async function withTwoCredits() {
+  const list = [];
+  const resolvers = [];
+  let hold = false;
+  const fn = async (url, opts = {}) => {
+    list.push({ url, method: opts.method, body: opts.body });
+    if (hold && url.includes('/session/')) return new Promise((resolve) => resolvers.push(resolve));
+    return { ok: true, status: 200 };
+  };
+  const t = setup(fn);
+  t.click(t.q('open'));
+  t.pickRole('Artist');
+  t.type('bob');
+  t.click(t.q('person-results').querySelectorAll('li')[0]);
+  t.click(t.q('confirm'));
+  await t.flush();
+  assert.deepEqual(t.chips(), ['p1:Author', 'p2:Artist']);
+  return { ...t, list, resolvers, hold: () => (hold = true) };
+}
+
+test('editing a chip into a person and role another chip holds is refused', async () => {
+  const { field, q, click, pickRole, type, flush, chips, list } = await withTwoCredits();
+  const before = list.length;
+  click(field.querySelector('.chip-label'));
+  pickRole('Artist');
+  type('bob');
+  click(q('person-results').querySelectorAll('li')[0]);
+  click(q('confirm'));
+  await flush();
+  assert.deepEqual(chips(), ['p1:Author', 'p2:Artist']);
+  assert.equal(list.length, before);
+  assert.equal(q('save-error').textContent, 'Already credited');
+  assert.equal(q('dialog').hidden, false);
+});
+
+test('overlapping removals roll back against each other in order', async () => {
+  const { field, flush, chips, list, resolvers, hold, window } = await withTwoCredits();
+  hold();
+  const removes = [...field.querySelectorAll('.chip-remove')];
+  removes[0].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  removes[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await flush();
+  assert.equal(resolvers.length, 1);
+  assert.deepEqual(chips(), ['p2:Artist']);
+  resolvers[0]({ ok: false, status: 500 });
+  await flush();
+  assert.equal(resolvers.length, 2);
+  assert.deepEqual(JSON.parse(list.at(-1).body).credits.map((c) => c.personId), ['p1']);
+  resolvers[1]({ ok: true, status: 200 });
+  await flush();
+  assert.deepEqual(chips(), ['p1:Author']);
 });
 
 test('a missing hook throws so safeInit marks the root failed', () => {
