@@ -2,6 +2,7 @@ import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
   discardStaged,
+  serialQueue,
   stagedName,
   uploadErrorKey,
   validateImage,
@@ -41,6 +42,11 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   const maxBytes = Number(root.dataset.maxBytes) || DEFAULT_MAX_BYTES;
   const stagedURL = (id) => `${assetsURL}/asset/sample-staged/${id}`;
   let latest = 0;
+  // Chip changes run one at a time, so a refused save rolls back against the list the previous
+  // change left and never restores a chip removed since. `inflight` counts uploads not yet
+  // added as a chip, so the cap holds while several are uploading.
+  const enqueue = serialQueue();
+  let inflight = 0;
 
   const chips = () => [...el.list.querySelectorAll('.chip')];
   const ids = () => chips().map((chip) => chip.dataset.id);
@@ -57,7 +63,7 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   };
 
   function updateUploadEnabled() {
-    const atCap = chips().length >= maxSamples;
+    const atCap = chips().length + inflight >= maxSamples;
     el.trigger.setAttribute('aria-disabled', atCap ? 'true' : 'false');
     el.input.disabled = atCap;
   }
@@ -81,17 +87,20 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   }
 
   function bindRemove(chip) {
-    chip.querySelector('.chip-remove').addEventListener('click', async () => {
-      const next = chip.nextSibling;
-      chip.remove();
-      updateUploadEnabled();
-      if (await saveList()) {
-        discardStaged(fetchFn, stagedURL(chip.dataset.id));
-        return;
-      }
-      el.list.insertBefore(chip, next);
-      updateUploadEnabled();
-      showError('save');
+    chip.querySelector('.chip-remove').addEventListener('click', () => {
+      enqueue(async () => {
+        if (!chip.isConnected) return;
+        const next = chip.nextSibling;
+        chip.remove();
+        updateUploadEnabled();
+        if (await saveList()) {
+          discardStaged(fetchFn, stagedURL(chip.dataset.id));
+          return;
+        }
+        el.list.insertBefore(chip, next);
+        updateUploadEnabled();
+        showError('save');
+      });
     });
   }
 
@@ -117,7 +126,7 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
     const file = el.input.files?.[0];
     if (!file) return;
     clearError();
-    if (chips().length >= maxSamples) {
+    if (chips().length + inflight >= maxSamples) {
       showError('cap');
       el.input.value = '';
       return;
@@ -131,14 +140,29 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
     const id = stagedName(owner);
     const body = new doc.defaultView.FormData();
     body.append('file', file);
-    let chip;
+    inflight += 1;
+    updateUploadEnabled();
     try {
       const upload = await fetchFn(stagedURL(id), { method: 'POST', body, credentials: 'include' });
       if (!upload.ok) {
         showError(uploadErrorKey(upload.status), upload.status);
+        inflight -= 1;
+        updateUploadEnabled();
         return;
       }
-      chip = addChip(id);
+    } catch {
+      // The request may have reached assets-web before the connection failed.
+      discardStaged(fetchFn, stagedURL(id));
+      showError('network');
+      inflight -= 1;
+      updateUploadEnabled();
+      return;
+    } finally {
+      el.input.value = '';
+    }
+    enqueue(async () => {
+      const chip = addChip(id);
+      inflight -= 1;
       updateUploadEnabled();
       if (!(await saveList())) {
         chip.remove();
@@ -146,13 +170,7 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
         discardStaged(fetchFn, stagedURL(id));
         showError('save');
       }
-    } catch {
-      chip?.remove();
-      updateUploadEnabled();
-      showError('network');
-    } finally {
-      el.input.value = '';
-    }
+    });
   });
 }
 

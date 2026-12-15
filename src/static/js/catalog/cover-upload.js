@@ -2,6 +2,7 @@ import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
   discardStaged,
+  serialQueue,
   stagedName,
   uploadErrorKey,
   validateImage,
@@ -36,6 +37,8 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
   const placeholderURL = root.dataset.placeholderUrl ?? '';
   const stagedURL = (id) => `${assetsURL}/asset/cover-staged/${id}`;
   let currentId = root.dataset.stagedId ?? '';
+  // Upload, replace and remove run one at a time so each sees the cover the last one left.
+  const enqueue = serialQueue();
 
   const showError = (key, status) => {
     const text = root.dataset[`err${key[0].toUpperCase()}${key.slice(1)}`] ?? '';
@@ -66,9 +69,12 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
 
   el.remove.hidden = !currentId;
 
-  el.input.addEventListener('change', async () => {
+  el.input.addEventListener('change', () => {
     const file = el.input.files?.[0];
-    if (!file) return;
+    if (file) enqueue(() => uploadCover(file));
+  });
+
+  async function uploadCover(file) {
     clearError();
     const problem = validateImage(file, maxBytes);
     if (problem) {
@@ -96,6 +102,8 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
         return;
       }
     } catch {
+      // The upload may have stored the file before the connection failed.
+      discardStaged(fetchFn, stagedURL(id));
       showError('network');
       return;
     } finally {
@@ -106,9 +114,11 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
     if (previous && previous !== id) discardStaged(fetchFn, stagedURL(previous));
     el.image.src = `${stagedURL(id)}?t=${Date.now()}`;
     root.dataset.saveState = 'saved';
-  });
+  }
 
-  el.remove.addEventListener('click', async () => {
+  el.remove.addEventListener('click', () => enqueue(removeCover));
+
+  async function removeCover() {
     if (!currentId) return;
     clearError();
     const id = currentId;
@@ -124,7 +134,7 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
     if (liveURL) el.image.src = `${liveURL}?t=${Date.now()}`;
     else if (placeholderURL) el.image.src = placeholderURL;
     root.dataset.saveState = 'saved';
-  });
+  }
 
   // Discarding the draft leaves the staged file behind; reclaim it from the browser, since
   // assets-web accepts only browser-originated requests.
