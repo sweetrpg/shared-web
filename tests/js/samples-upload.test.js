@@ -117,6 +117,79 @@ test('a rejected removal puts the chip back', async () => {
   assert.equal(q('error').textContent, 'Not saved');
 });
 
+function controlled() {
+  const uploads = [];
+  const sessions = [];
+  const deletes = [];
+  const fn = async (url, opts = {}) => {
+    if (opts.method === 'DELETE') {
+      deletes.push(url);
+      return { ok: true, status: 200 };
+    }
+    if (url.includes('/session/')) {
+      return new Promise((resolve) => sessions.push({ body: JSON.parse(opts.body), resolve }));
+    }
+    return new Promise((resolve) => uploads.push({ url, resolve }));
+  };
+  return { fn, uploads, sessions, deletes };
+}
+
+test('a network error during upload deletes the staged name it may have created', async () => {
+  const deletes = [];
+  const { q, choose, flush, ids } = setup(async (url, opts = {}) => {
+    if (opts.method === 'DELETE') {
+      deletes.push(url);
+      return { ok: true, status: 200 };
+    }
+    throw new Error('offline');
+  });
+  choose(png);
+  await flush();
+  assert.equal(q('error').textContent, 'Offline');
+  assert.deepEqual(ids(), []);
+  assert.equal(deletes.length, 1);
+  assert.match(deletes[0], /\/asset\/sample-staged\/auth0-abc-\d+$/);
+});
+
+test('a refused save does not leak into the next save', async () => {
+  const { fn, uploads, sessions, deletes } = controlled();
+  const { choose, flush, ids } = setup(fn);
+  choose(png);
+  await flush();
+  uploads[0].resolve({ ok: true, status: 200 });
+  await flush();
+  choose(png);
+  await flush();
+  uploads[1].resolve({ ok: true, status: 200 });
+  await flush();
+  // The first save is in flight; the second chip is not added until it settles.
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].body.sampleAssetIds.length, 1);
+  sessions[0].resolve({ ok: false, status: 500 });
+  await flush();
+  assert.equal(deletes.length, 1);
+  assert.equal(sessions.length, 2);
+  assert.equal(sessions[1].body.sampleAssetIds.length, 1);
+  assert.notEqual(sessions[1].body.sampleAssetIds[0], sessions[0].body.sampleAssetIds[0]);
+  sessions[1].resolve({ ok: true, status: 200 });
+  await flush();
+  assert.equal(ids().length, 1);
+});
+
+test('the cap counts uploads still in flight', async () => {
+  const { fn, uploads } = controlled();
+  const { q, choose, flush } = setup(fn);
+  choose(png);
+  await flush();
+  choose(png);
+  await flush();
+  choose(png);
+  await flush();
+  assert.equal(uploads.length, 2);
+  assert.equal(q('error').textContent, 'At most 2');
+  assert.equal(q('input').disabled, true);
+});
+
 test('a missing hook throws so safeInit marks the root failed', () => {
   const { document } = new JSDOM(
     '<div id="f" data-samples-upload data-assets-url="a" data-user-sub="u" data-session-url="s"></div>',
