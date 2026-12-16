@@ -399,3 +399,29 @@
 .new-volume-page .form-status {
     margin: 0.5rem 0 0;
 }
+
+/* Confirmation dialog (confirm-dialog.js): a native <dialog> opened as a modal. */
+.confirm-dialog {
+    max-width: min(90vw, 26rem);
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--color-divider, rgba(127, 127, 127, 0.3));
+    border-radius: 0.75rem;
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+.confirm-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+.confirm-dialog p {
+    margin: 0 0 1rem;
+}
+.confirm-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+.confirm-dialog .btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}

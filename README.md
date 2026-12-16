@@ -216,6 +216,13 @@ Each script gets a section here, in this format:
 - **Writes**: uploads each file to `<assets-url>/asset/sample-staged/<owner>-<n>` with credentials, then POSTs `{"sampleAssetIds": [...]}` (the full list) as JSON to `data-session-url`. A chip stays only if the session accepted the list; otherwise it is removed and its file deleted. Chip changes run one at a time, so a refused save rolls back against the list the previous change left, and the cap counts uploads still in flight. A network error during an upload makes a best-effort delete of the staged name, since the file may have been stored. Removing a chip posts the shorter list, then deletes its file; a refused removal restores the chip. Root `data-save-state`: `saved` or `failed`. Status errors map as for `cover-upload.js`.
 - **Failure behavior**: without the script the controls do nothing; the page still submits without samples.
 
+### confirm-dialog.js
+
+- **Root**: `[data-confirm-host]`, any container; the script watches clicks inside it, so controls added later are covered.
+- **Reads**: on a control, `data-confirm-dialog="<id>"` naming a `<dialog>` anywhere on the page; inside that dialog, a `[data-confirm-accept]` button and a `[data-confirm-cancel]` button (the dialog text and button labels come from the page, so they are localized there).
+- **Writes**: a click on the control is cancelled and the dialog opens as a modal, with focus on `[data-confirm-cancel]` (the safe choice is never the default action). Accepting closes it and repeats the click, which then goes through (a submit button submits its form; a JS-handled button runs its handler). Cancelling or pressing Escape closes it and returns focus to the control. The control asks again the next time.
+- **Failure behavior**: without the script, or in a browser without `<dialog>`, the control acts at once, with no confirmation. Frontends that cannot accept that also confirm on the server.
+
 Release order (PADR-0045): release the script here first and confirm its URL answers 200, then
 switch the frontend. A contract change stays compatible with the previous markup for one release.
 
