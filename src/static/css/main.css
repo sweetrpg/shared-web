@@ -539,6 +539,17 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
 	align-items: start;
 	padding-bottom: 60px;
 }
+/* Narrow screens: stack the cover above the content instead of squeezing the content beside it. */
+@media (max-width: 720px) {
+	.detail-layout {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 24px;
+	}
+	.detail-layout > .detail-cover,
+	.detail-layout > .detail-cover-column {
+		max-width: 280px;
+	}
+}
 .detail-cover { aspect-ratio: 3 / 4; font-size: 13px; }
 .detail-description { font-size: 16px; line-height: 1.65; max-width: 60ch; opacity: 0.75; }
 .detail-description-empty { opacity: 0.55; font-style: italic; }

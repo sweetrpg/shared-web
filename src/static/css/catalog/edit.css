@@ -399,12 +399,3 @@
 .new-volume-page .form-status {
     margin: 0.5rem 0 0;
 }
-@media (max-width: 720px) {
-    .new-volume-page {
-        grid-template-columns: minmax(0, 1fr);
-        gap: 24px;
-    }
-    .new-volume-page .detail-cover-column {
-        max-width: 280px;
-    }
-}
