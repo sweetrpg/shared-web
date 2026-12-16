@@ -77,6 +77,23 @@ test('after a confirmed action the control asks again the next time', () => {
   assert.equal(submits(), 1);
 });
 
+test('a close event arriving after an accept does not act a second time', () => {
+  const { dialog, click, submits } = setup();
+  click('go');
+  click('yes');
+  dialog.dispatchEvent(new dialog.ownerDocument.defaultView.Event('close'));
+  assert.equal(submits(), 1);
+});
+
+test('a dialog closed without a close event does not leave a stale confirmation behind', () => {
+  const { dialog, click, submits } = setup();
+  click('go');
+  dialog.removeAttribute('open');
+  click('go');
+  click('yes');
+  assert.equal(submits(), 1);
+});
+
 test('the safe choice takes focus when the dialog opens', () => {
   const { document, click } = setup();
   click('go');

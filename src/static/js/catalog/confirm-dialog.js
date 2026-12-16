@@ -10,6 +10,9 @@ import { safeInit } from './safe-init.js';
  * Without `<dialog>` support, or if this script does not load, the control acts at once.
  */
 export function initConfirmDialog(root, doc = root.ownerDocument) {
+  // One open confirmation per dialog; a stale one (its close was never reported) is dropped.
+  const active = new WeakMap();
+
   root.addEventListener(
     'click',
     (event) => {
@@ -24,31 +27,43 @@ export function initConfirmDialog(root, doc = root.ownerDocument) {
 
       event.preventDefault();
       event.stopImmediatePropagation();
+      active.get(dialog)?.();
       dialog.returnValue = '';
       dialog.showModal();
       dialog.querySelector('[data-confirm-cancel]')?.focus();
 
-      const finish = (accepted) => {
-        dialog.close(accepted ? 'confirm' : 'cancel');
+      let settled = false;
+      const cleanup = () => {
+        dialog.removeEventListener('click', onClick);
+        dialog.removeEventListener('close', onClose);
+        active.delete(dialog);
+      };
+      // The outcome is acted on here, not only on the `close` event, which a browser can
+      // deliver late or not at all for a dialog closed by script.
+      const settle = (accepted) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        if (dialog.open) dialog.close(accepted ? 'confirm' : 'cancel');
+        if (accepted) {
+          trigger.dataset.confirmed = 'true';
+          trigger.click();
+        } else {
+          trigger.focus();
+        }
       };
       const onClick = (e) => {
-        if (e.target.closest('[data-confirm-accept]')) finish(true);
-        else if (e.target.closest('[data-confirm-cancel]')) finish(false);
+        if (e.target.closest('[data-confirm-accept]')) settle(true);
+        else if (e.target.closest('[data-confirm-cancel]')) settle(false);
       };
+      // Escape closes the dialog natively with no value.
+      const onClose = () => settle(dialog.returnValue === 'confirm');
       dialog.addEventListener('click', onClick);
-      dialog.addEventListener(
-        'close',
-        () => {
-          dialog.removeEventListener('click', onClick);
-          if (dialog.returnValue === 'confirm') {
-            trigger.dataset.confirmed = 'true';
-            trigger.click();
-          } else {
-            trigger.focus();
-          }
-        },
-        { once: true },
-      );
+      dialog.addEventListener('close', onClose);
+      active.set(dialog, () => {
+        settled = true;
+        cleanup();
+      });
     },
     true,
   );
