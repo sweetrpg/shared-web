@@ -100,7 +100,7 @@ test('a network error shows the network message', async () => {
   assert.equal(q('error').textContent, 'Offline');
 });
 
-test('a session that rejects the name removes the uploaded file and shows the record error', async () => {
+test('a session that rejects the name keeps the uploaded file and shows the record error', async () => {
   const list = [];
   const { root, q, choose, flush } = setup(async (url, opts = {}) => {
     list.push({ url, method: opts.method });
@@ -109,7 +109,7 @@ test('a session that rejects the name removes the uploaded file and shows the re
   choose(png);
   await flush();
   assert.equal(q('error').textContent, 'Not saved');
-  assert.ok(list.some((c) => c.method === 'DELETE'));
+  assert.equal(list.some((c) => c.method === 'DELETE'), false);
   assert.equal(q('remove').hidden, true);
   assert.equal(root.dataset.saveState, 'failed');
 });
@@ -163,7 +163,7 @@ test('a network error during upload deletes the staged name it may have created'
   assert.match(deletes[0], /\/asset\/cover-staged\/auth0-abc-\d+$/);
 });
 
-test('a network error recording the name deletes the uploaded file', async () => {
+test('a network error recording the name keeps the uploaded file the session may hold', async () => {
   const deletes = [];
   const { q, choose, flush } = setup(async (url, opts = {}) => {
     if (opts.method === 'DELETE') {
@@ -176,7 +176,7 @@ test('a network error recording the name deletes the uploaded file', async () =>
   choose(png);
   await flush();
   assert.equal(q('error').textContent, 'Offline');
-  assert.equal(deletes.length, 1);
+  assert.deepEqual(deletes, []);
 });
 
 test('a second upload waits for the first, so the later choice wins', async () => {

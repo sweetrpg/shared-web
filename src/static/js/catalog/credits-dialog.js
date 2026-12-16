@@ -340,6 +340,11 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
   });
 
   async function confirmEdit(target, person, type) {
+    // A removal queued ahead of this edit may have deleted the chip being edited.
+    if (!target.isConnected) {
+      closeDialog();
+      return;
+    }
     // Another chip already holding this person and role would make a duplicate credit.
     const taken = [...chipList.querySelectorAll('.chip')].some(
       (chip) =>

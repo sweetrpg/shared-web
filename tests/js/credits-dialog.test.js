@@ -271,6 +271,28 @@ test('overlapping removals roll back against each other in order', async () => {
   assert.deepEqual(chips(), ['p1:Author']);
 });
 
+test('an edit whose chip was removed by an earlier queued change just closes', async () => {
+  const { field, q, click, pickRole, type, flush, chips, list, resolvers, hold, window } =
+    await withTwoCredits();
+  hold();
+  const before = list.length;
+  // Open the first chip for editing, then queue its removal ahead of the confirm.
+  click(field.querySelector('.chip-label'));
+  pickRole('Artist');
+  type('bobb');
+  click(q('person-results').querySelector('li'));
+  field
+    .querySelector('.chip-remove')
+    .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  click(q('confirm'));
+  await flush();
+  resolvers[0]({ ok: true, status: 200 });
+  await flush();
+  assert.deepEqual(chips(), ['p2:Artist']);
+  assert.equal(list.length, before + 1);
+  assert.equal(q('dialog').hidden, true);
+});
+
 test('a missing hook throws so safeInit marks the root failed', () => {
   const { document } = new JSDOM('<div id="f" data-credits-dialog data-session-url="/u"></div>').window;
   assert.throws(() => initCreditsDialog(document.getElementById('f'), ok), /hook missing/);
