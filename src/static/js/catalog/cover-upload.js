@@ -85,25 +85,30 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
     const id = stagedName(owner);
     const body = new doc.defaultView.FormData();
     body.append('file', file);
+    let uploaded = false;
     try {
       const upload = await fetchFn(stagedURL(id), {
         method: 'POST',
         body,
         credentials: 'include',
       });
+      uploaded = true;
       if (!upload.ok) {
         showError(uploadErrorKey(upload.status), upload.status);
         return;
       }
       if (!(await recordInSession(id))) {
-        discardStaged(fetchFn, stagedURL(id));
+        // The file stays: the session may already hold its name, and deleting it would leave
+        // the cover pointing at nothing. A retry uses a new name; reclaim removes this one.
         root.dataset.saveState = 'failed';
         showError('record');
         return;
       }
     } catch {
-      // The upload may have stored the file before the connection failed.
-      discardStaged(fetchFn, stagedURL(id));
+      if (!uploaded) {
+        // The upload request threw: the file may have been stored before the connection failed.
+        discardStaged(fetchFn, stagedURL(id));
+      }
       showError('network');
       return;
     } finally {
