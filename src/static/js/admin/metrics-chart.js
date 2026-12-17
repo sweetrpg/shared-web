@@ -1,72 +1,117 @@
 /*
- * Renders admin-web's 30-day user-history bar chart. Reads its JSON from the element whose id
- * is in `data-user-history`, and dataset/empty labels from data-* attributes (localized
- * server-side). No-ops (showing the empty note) when Chart.js is absent or the history is empty.
+ * Renders admin-web's 30-day user-history bar charts. Each `.metrics-chart[data-user-history]`
+ * reads its JSON from the element whose id is in `data-user-history` (an array of
+ * `{date, total_users, new_users}`), and its text from data-* attributes (localized server-side).
+ *
+ * - `data-series="total_users|new_users"` plots that one series, labelled by `data-label`.
+ * - Without `data-series` (the older markup) only the first chart is drawn, with the total series
+ *   labelled by `data-label-total` and, when `data-label-new` is present, the new-users series
+ *   labelled by it.
+ *
+ * A series with no label is left out, so no legend or tooltip entry reads "null". When Chart.js
+ * is absent, the history is empty, or no series is left, the canvas is hidden and the empty note
+ * is shown.
  */
 (function () {
-  var container = document.querySelector(".metrics-chart[data-user-history]");
-  if (!container) {
-    return;
-  }
-  var canvas = container.querySelector("canvas");
-  var empty = container.querySelector(".metrics-chart-empty");
-  var raw = document.getElementById(container.getAttribute("data-user-history"));
+  var SERIES_FIELDS = ["total_users", "new_users"];
+  var accent = (
+    getComputedStyle(document.documentElement).getPropertyValue("--color-accent") || "#7c93ff"
+  ).trim();
 
-  var data = [];
-  try {
-    data = JSON.parse((raw && raw.textContent) || "[]");
-  } catch (e) {
-    data = [];
+  function text(container, attribute) {
+    var value = container.getAttribute(attribute);
+    return value && value.trim() ? value.trim() : "";
   }
 
-  if (!window.Chart || !Array.isArray(data) || data.length === 0) {
+  function color(field) {
+    if (field === "new_users" && accent.indexOf("#") === 0) {
+      return accent + "66";
+    }
+    return accent;
+  }
+
+  function seriesFor(container, isFirst) {
+    var field = container.getAttribute("data-series");
+    if (field) {
+      return SERIES_FIELDS.indexOf(field) === -1
+        ? []
+        : [{ field: field, label: text(container, "data-label") }];
+    }
+    if (!isFirst) {
+      return [];
+    }
+    return [
+      { field: "total_users", label: text(container, "data-label-total") },
+      { field: "new_users", label: text(container, "data-label-new") },
+    ];
+  }
+
+  function readHistory(container) {
+    var raw = document.getElementById(container.getAttribute("data-user-history"));
+    try {
+      var data = JSON.parse((raw && raw.textContent) || "[]");
+      return Array.isArray(data) ? data : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function showEmpty(container) {
+    var canvas = container.querySelector("canvas");
+    var empty = container.querySelector(".metrics-chart-empty");
     if (canvas) {
       canvas.hidden = true;
     }
     if (empty) {
       empty.hidden = false;
     }
-    return;
   }
 
-  var accent = (
-    getComputedStyle(document.documentElement).getPropertyValue("--color-accent") || "#7c93ff"
-  ).trim();
+  function render(container, isFirst) {
+    var data = readHistory(container);
+    var series = seriesFor(container, isFirst).filter(function (s) {
+      return s.label !== "";
+    });
+    if (!window.Chart || data.length === 0 || series.length === 0) {
+      if (container.getAttribute("data-series") || isFirst) {
+        showEmpty(container);
+      }
+      return;
+    }
 
-  new window.Chart(canvas, {
-    type: "bar",
-    data: {
-      labels: data.map(function (d) {
-        return d.date;
-      }),
-      datasets: [
-        {
-          label: container.getAttribute("data-label-total"),
-          data: data.map(function (d) {
-            return d.total_users;
-          }),
-          backgroundColor: accent,
-        },
-        {
-          label: container.getAttribute("data-label-new"),
-          data: data.map(function (d) {
-            return d.new_users;
-          }),
-          backgroundColor: accent.indexOf("#") === 0 ? accent + "66" : accent,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { position: "bottom" },
-        tooltip: { mode: "index", intersect: false },
+    new window.Chart(container.querySelector("canvas"), {
+      type: "bar",
+      data: {
+        labels: data.map(function (d) {
+          return d.date;
+        }),
+        datasets: series.map(function (s) {
+          return {
+            label: s.label,
+            data: data.map(function (d) {
+              return d[s.field];
+            }),
+            backgroundColor: color(s.field),
+          };
+        }),
       },
-      scales: {
-        x: { ticks: { maxRotation: 0, autoSkip: true } },
-        y: { beginAtZero: true, ticks: { precision: 0 } },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: "bottom" },
+          tooltip: { mode: "index", intersect: false },
+        },
+        scales: {
+          x: { ticks: { maxRotation: 0, autoSkip: true } },
+          y: { beginAtZero: true, ticks: { precision: 0 } },
+        },
       },
-    },
-  });
+    });
+  }
+
+  var containers = document.querySelectorAll(".metrics-chart[data-user-history]");
+  for (var i = 0; i < containers.length; i++) {
+    render(containers[i], i === 0);
+  }
 })();
