@@ -48,6 +48,14 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
   let editingChip = null;
   let currentMatches = [];
   let latest = 0;
+  // Chip changes run one at a time: each applies, saves, and rolls back against the list the
+  // previous one settled on, so overlapping saves can't restore a chip the user removed since.
+  let queue = Promise.resolve();
+  const enqueue = (task) => {
+    const run = queue.then(task);
+    queue = run.catch(() => {});
+    return run;
+  };
 
   const chipLabel = (name, type) => `${name}${separator}${type}`;
 
@@ -89,21 +97,24 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
     return ok;
   }
 
-  function showSaveError() {
-    el['save-error'].textContent = field.dataset.errSave ?? '';
+  function showSaveError(text = field.dataset.errSave) {
+    el['save-error'].textContent = text ?? '';
     el['save-error'].hidden = false;
   }
 
   function bindChip(chip) {
     chip.querySelector('.chip-label').addEventListener('click', () => openDialog(chip));
-    chip.querySelector('.chip-remove').addEventListener('click', async (event) => {
+    chip.querySelector('.chip-remove').addEventListener('click', (event) => {
       event.stopPropagation();
-      const next = chip.nextSibling;
-      chip.remove();
-      if (await autosave()) return;
-      chipList.insertBefore(chip, next);
-      showSaveError();
-      el.dialog.hidden = false;
+      enqueue(async () => {
+        if (!chip.isConnected) return;
+        const next = chip.nextSibling;
+        chip.remove();
+        if (await autosave()) return;
+        chipList.insertBefore(chip, next);
+        showSaveError();
+        el.dialog.hidden = false;
+      });
     });
   }
 
@@ -268,7 +279,9 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
   );
   el['person-filter'].addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
+      // Enter here picks the single match; it must not reach the dialog's Enter-to-confirm.
       event.preventDefault();
+      event.stopPropagation();
       if (currentMatches.length === 1) selectPerson(currentMatches[0]);
     }
   });
@@ -286,6 +299,12 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
   el['type-select'].addEventListener('change', updateConfirmEnabled);
 
   if (addTypeBtn && newTypeInput && addTypeError) {
+    newTypeInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      event.stopPropagation();
+      addTypeBtn.click();
+    });
     addTypeBtn.addEventListener('click', async () => {
       const value = newTypeInput.value.trim();
       if (!value) return;
@@ -311,32 +330,48 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
     });
   }
 
-  el.confirm.addEventListener('click', async () => {
+  el.confirm.addEventListener('click', () => {
     const type = el['type-select'].value;
-    if (selectedPeople.length === 0 || !type) return;
+    const people = [...selectedPeople];
+    const target = editingChip;
+    if (people.length === 0 || !type) return;
     el['save-error'].hidden = true;
+    enqueue(() => (target ? confirmEdit(target, people[0], type) : confirmAdd(people, type)));
+  });
 
-    if (editingChip) {
-      const person = selectedPeople[0];
-      const target = editingChip;
-      const before = { ...target.dataset };
-      setChip(target, person.id, person.name, type);
-      if (await autosave()) closeDialog();
-      else {
-        setChip(target, before.personId, before.personName, before.contributionType);
-        showSaveError();
-      }
+  async function confirmEdit(target, person, type) {
+    // A removal queued ahead of this edit may have deleted the chip being edited.
+    if (!target.isConnected) {
+      closeDialog();
       return;
     }
+    // Another chip already holding this person and role would make a duplicate credit.
+    const taken = [...chipList.querySelectorAll('.chip')].some(
+      (chip) =>
+        chip !== target &&
+        chip.dataset.personId === person.id &&
+        chip.dataset.contributionType === type,
+    );
+    if (taken) {
+      showSaveError(field.dataset.errDuplicate ?? field.dataset.errSave);
+      return;
+    }
+    const before = { ...target.dataset };
+    setChip(target, person.id, person.name, type);
+    if (await autosave()) closeDialog();
+    else {
+      setChip(target, before.personId, before.personName, before.contributionType);
+      showSaveError();
+    }
+  }
 
-    // One role, many people: skip anyone already holding it and save the whole list in one
-    // request, all or nothing, so the page never shows chips the session lacks.
+  // One role, many people: skip anyone already holding it and save the whole list in one
+  // request, all or nothing, so the page never shows chips the session lacks.
+  async function confirmAdd(people, type) {
     const held = new Set(
       credits().filter((c) => c.contributionType === type).map((c) => c.personId),
     );
-    const added = selectedPeople
-      .filter((p) => !held.has(p.id))
-      .map((p) => addChip(p.id, p.name, type));
+    const added = people.filter((p) => !held.has(p.id)).map((p) => addChip(p.id, p.name, type));
     if (added.length === 0) {
       closeDialog();
       return;
@@ -346,7 +381,7 @@ export function initCreditsDialog(field, fetchFn, doc = field.ownerDocument) {
       added.forEach((chip) => chip.remove());
       showSaveError();
     }
-  });
+  }
 }
 
 if (typeof document !== 'undefined') {

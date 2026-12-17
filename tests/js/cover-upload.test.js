@@ -100,7 +100,7 @@ test('a network error shows the network message', async () => {
   assert.equal(q('error').textContent, 'Offline');
 });
 
-test('a session that rejects the name removes the uploaded file and shows the record error', async () => {
+test('a session that rejects the name keeps the uploaded file and shows the record error', async () => {
   const list = [];
   const { root, q, choose, flush } = setup(async (url, opts = {}) => {
     list.push({ url, method: opts.method });
@@ -109,7 +109,7 @@ test('a session that rejects the name removes the uploaded file and shows the re
   choose(png);
   await flush();
   assert.equal(q('error').textContent, 'Not saved');
-  assert.ok(list.some((c) => c.method === 'DELETE'));
+  assert.equal(list.some((c) => c.method === 'DELETE'), false);
   assert.equal(q('remove').hidden, true);
   assert.equal(root.dataset.saveState, 'failed');
 });
@@ -145,6 +145,62 @@ test('discarding the draft deletes a staged cover', async () => {
   document.getElementById('discard').dispatchEvent(new dom.window.Event('submit'));
   assert.equal(list[0].method, 'DELETE');
   assert.ok(list[0].url.endsWith('/auth0-abc-9'));
+});
+
+test('a network error during upload deletes the staged name it may have created', async () => {
+  const deletes = [];
+  const { q, choose, flush } = setup(async (url, opts = {}) => {
+    if (opts.method === 'DELETE') {
+      deletes.push(url);
+      return { ok: true, status: 200 };
+    }
+    throw new Error('offline');
+  });
+  choose(png);
+  await flush();
+  assert.equal(q('error').textContent, 'Offline');
+  assert.equal(deletes.length, 1);
+  assert.match(deletes[0], /\/asset\/cover-staged\/auth0-abc-\d+$/);
+});
+
+test('a network error recording the name keeps the uploaded file the session may hold', async () => {
+  const deletes = [];
+  const { q, choose, flush } = setup(async (url, opts = {}) => {
+    if (opts.method === 'DELETE') {
+      deletes.push(url);
+      return { ok: true, status: 200 };
+    }
+    if (url.includes('/session/')) throw new Error('offline');
+    return { ok: true, status: 200 };
+  });
+  choose(png);
+  await flush();
+  assert.equal(q('error').textContent, 'Offline');
+  assert.deepEqual(deletes, []);
+});
+
+test('a second upload waits for the first, so the later choice wins', async () => {
+  const uploads = [];
+  const sessionBodies = [];
+  const { choose, flush } = setup(async (url, opts = {}) => {
+    if (opts.method === 'DELETE') return { ok: true, status: 200 };
+    if (url.includes('/session/')) {
+      sessionBodies.push(JSON.parse(opts.body).assetId);
+      return { ok: true, status: 200 };
+    }
+    return new Promise((resolve) => uploads.push({ url, resolve }));
+  });
+  choose(png);
+  choose(png);
+  await flush();
+  assert.equal(uploads.length, 1);
+  uploads[0].resolve({ ok: true, status: 200 });
+  await flush();
+  assert.equal(uploads.length, 2);
+  uploads[1].resolve({ ok: true, status: 200 });
+  await flush();
+  assert.equal(sessionBodies.length, 2);
+  assert.ok(sessionBodies[1].endsWith(uploads[1].url.split('/').pop()));
 });
 
 test('a missing hook throws so safeInit marks the root failed', () => {
