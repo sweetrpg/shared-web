@@ -1,3 +1,21 @@
+## [0.30.0] - 2026-12-17
+
+### 🚀 Features
+
+- *(catalog)* Add confirm-dialog script
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Stack .detail-layout on narrow screens
+- *(catalog)* Serialize upload changes and clean up after a network error
+- *(catalog)* Credits dialog Enter, duplicate edit, and overlapping saves
+- *(catalog)* Recheck the edited chip, and keep a cover file the session may hold
+- *(admin)* Leave an unlabelled series out of the user-history chart
+- *(catalog)* Act on a confirmation directly, not only on the close event
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.29.1
 ## [0.29.1] - 2026-12-14
 
 ### 🐛 Bug Fixes
