@@ -249,6 +249,21 @@ figcaption {
 [data-theme="light"] .nav-logo-dark { display: none; }
 [data-theme="dark"] .nav-logo-light { display: none; }
 .nav-spacer { flex: 1; }
+/* A count beside a nav link (the catalog's "Review queue" pending count). Same accent pair as
+ * .btn-primary, so its contrast matches the buttons'. */
+.nav-badge {
+	display: inline-block;
+	min-width: 1.25rem;
+	margin-left: 0.35rem;
+	padding: 0 0.4rem;
+	border-radius: 999px;
+	background: var(--color-accent);
+	color: var(--color-bg);
+	font-size: 0.75rem;
+	font-weight: 700;
+	line-height: 1.25rem;
+	text-align: center;
+}
 .nav-search .input { max-width: 240px; }
 
 /* Browse pages' header toolbar (search + sort on the left, Add/Bulk-add buttons clumped on
