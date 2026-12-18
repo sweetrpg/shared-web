@@ -1,3 +1,12 @@
+## [0.31.0] - 2026-12-18
+
+### 🚀 Features
+
+- *(catalog)* Add a nav badge style for the review queue count
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.30.0
 ## [0.30.0] - 2026-12-17
 
 ### 🚀 Features
