@@ -51,3 +51,93 @@ export function serialQueue() {
     return run;
   };
 }
+
+/** An uploader that has no progress to report: one `fetch` POST of the form body. */
+export function fetchUploader(fetchFn) {
+  return (url, body) => fetchFn(url, { method: 'POST', body, credentials: 'include' });
+}
+
+/**
+ * An uploader that reports progress: an `XMLHttpRequest` POST (`fetch` cannot report upload
+ * progress). It resolves with `{ok, status}` like a fetch response, and rejects on a network
+ * error, a timeout, or an abort, like fetch does. `onProgress` gets a fraction from 0 to 1 and is
+ * only called when the browser knows the body's length.
+ */
+export function xhrUploader(win) {
+  return (url, body, onProgress) =>
+    new Promise((resolve, reject) => {
+      const xhr = new win.XMLHttpRequest();
+      xhr.open('POST', url);
+      xhr.withCredentials = true;
+      xhr.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
+      });
+      xhr.addEventListener('load', () =>
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status }),
+      );
+      for (const name of ['error', 'timeout', 'abort']) {
+        xhr.addEventListener(name, () => reject(new Error(`upload ${name}`)));
+      }
+      xhr.send(body);
+    });
+}
+
+/**
+ * The "this is working" state of an upload area. `begin()` starts one upload and returns a handle
+ * with `progress(fraction)`, `phase(textKey)` and `end(ok)`. While any upload is active the root
+ * carries `data-upload-state="uploading"` and `aria-busy="true"`, the optional `status` element
+ * (an aria-live region) shows the current phase's text from the root's `data-text-*`, and the
+ * optional `progress` element (a `<progress>`) is shown with the average fraction, or left
+ * indeterminate while any active upload has not reported one. When the last upload ends, the
+ * status shows `data-text-uploaded` after a success and is cleared after a failure.
+ * `onBusyChange(busy)` lets the caller disable its controls.
+ */
+export function uploadIndicator(root, { status, progress }, onBusyChange = () => {}) {
+  const active = new Map();
+  let phaseKey = 'textUploading';
+  const text = (key) => root.dataset[key] ?? '';
+
+  function render() {
+    const busy = active.size > 0;
+    if (busy) root.dataset.uploadState = 'uploading';
+    else delete root.dataset.uploadState;
+    root.setAttribute('aria-busy', busy ? 'true' : 'false');
+    if (status && busy) status.textContent = text(phaseKey);
+    if (progress) {
+      progress.hidden = !busy;
+      const fractions = [...active.values()];
+      if (busy && fractions.every((value) => value !== null)) {
+        progress.max = 1;
+        progress.value = fractions.reduce((sum, value) => sum + value, 0) / fractions.length;
+      } else {
+        progress.removeAttribute('value');
+      }
+    }
+    onBusyChange(busy);
+  }
+
+  return {
+    begin() {
+      const key = Symbol('upload');
+      active.set(key, null);
+      phaseKey = 'textUploading';
+      if (status) status.textContent = text(phaseKey);
+      render();
+      return {
+        progress(fraction) {
+          if (active.has(key)) active.set(key, Math.min(1, Math.max(0, fraction)));
+          render();
+        },
+        phase(textKey) {
+          phaseKey = textKey;
+          render();
+        },
+        end(ok) {
+          active.delete(key);
+          render();
+          if (status && active.size === 0) status.textContent = ok ? text('textUploaded') : '';
+        },
+      };
+    },
+  };
+}

@@ -2,10 +2,13 @@ import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
   discardStaged,
+  fetchUploader,
   serialQueue,
   stagedName,
   uploadErrorKey,
+  uploadIndicator,
   validateImage,
+  xhrUploader,
 } from './upload-common.js';
 
 const HOOKS = ['image', 'input', 'remove', 'error'];
@@ -16,10 +19,22 @@ const HOOKS = ['image', 'input', 'remove', 'error'];
  * name in the edit session, previews it, and deletes the file it replaces. Removing the staged
  * cover deletes the file, clears the session, and restores the live cover (or the placeholder).
  *
- * Hooks inside the root: `data-cover="image|input|remove|error"`. Text comes from `data-err-*`.
- * State is exposed as `data-save-state` on the root (`saved` | `failed`).
+ * Hooks inside the root: `data-cover="image|input|remove|error"`, plus optional
+ * `data-cover="status"` (an aria-live region) and `data-cover="progress"` (a `<progress>`) that
+ * show an uploading state, with its text from `data-text-uploading`, `data-text-saving` and
+ * `data-text-uploaded`. The choose and remove controls are disabled while an upload runs. Text
+ * comes from `data-err-*`. State is exposed as `data-save-state` on the root (`saved` | `failed`)
+ * and `data-upload-state="uploading"` while uploading.
+ *
+ * `uploader(url, body, onProgress)` posts the file; the default has no progress, the page
+ * script passes an XHR one.
  */
-export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
+export function initCoverUpload(
+  root,
+  fetchFn,
+  doc = root.ownerDocument,
+  uploader = fetchUploader(fetchFn),
+) {
   const assetsURL = root.dataset.assetsUrl;
   const owner = root.dataset.userSub;
   const sessionURL = root.dataset.sessionUrl;
@@ -36,6 +51,17 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
   // After a removal the preview shows the live cover, or the placeholder when there is none.
   const placeholderURL = root.dataset.placeholderUrl ?? '';
   const stagedURL = (id) => `${assetsURL}/asset/cover-staged/${id}`;
+  const indicator = uploadIndicator(
+    root,
+    {
+      status: root.querySelector('[data-cover="status"]'),
+      progress: root.querySelector('[data-cover="progress"]'),
+    },
+    (busy) => {
+      el.input.disabled = busy;
+      el.remove.disabled = busy;
+    },
+  );
   let currentId = root.dataset.stagedId ?? '';
   // Upload, replace and remove run one at a time so each sees the cover the last one left.
   const enqueue = serialQueue();
@@ -86,17 +112,16 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
     const body = new doc.defaultView.FormData();
     body.append('file', file);
     let uploaded = false;
+    let succeeded = false;
+    const tracker = indicator.begin();
     try {
-      const upload = await fetchFn(stagedURL(id), {
-        method: 'POST',
-        body,
-        credentials: 'include',
-      });
+      const upload = await uploader(stagedURL(id), body, (fraction) => tracker.progress(fraction));
       uploaded = true;
       if (!upload.ok) {
         showError(uploadErrorKey(upload.status), upload.status);
         return;
       }
+      tracker.phase('textSaving');
       if (!(await recordInSession(id))) {
         // The file stays: the session may already hold its name, and deleting it would leave
         // the cover pointing at nothing. A retry uses a new name; reclaim removes this one.
@@ -104,6 +129,7 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
         showError('record');
         return;
       }
+      succeeded = true;
     } catch {
       if (!uploaded) {
         // The upload request threw: the file may have been stored before the connection failed.
@@ -113,6 +139,9 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
       return;
     } finally {
       el.input.value = '';
+      // The controls come back before the preview swaps in, so a failed or finished upload never
+      // leaves them disabled.
+      tracker.end(succeeded);
     }
     const previous = currentId;
     setStaged(id);
@@ -152,5 +181,7 @@ export function initCoverUpload(root, fetchFn, doc = root.ownerDocument) {
 }
 
 if (typeof document !== 'undefined') {
-  safeInit('[data-cover-upload]', (root) => initCoverUpload(root, fetch.bind(window)));
+  safeInit('[data-cover-upload]', (root) =>
+    initCoverUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window)),
+  );
 }
