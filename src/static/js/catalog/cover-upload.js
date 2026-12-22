@@ -3,6 +3,7 @@ import {
   DEFAULT_MAX_BYTES,
   discardStaged,
   fetchUploader,
+  localPreview,
   serialQueue,
   stagedName,
   uploadErrorKey,
@@ -55,6 +56,9 @@ export function initCoverUpload(
   const stagedURL = (id) => `${assetsURL}/asset/cover-staged/${id}`;
   let busy = false;
   const lock = controlLock(doc, () => [el.input, el.remove]);
+  const preview = localPreview(doc.defaultView);
+  // The object URL of the file shown now, freed when something else replaces it.
+  let shownBlob = '';
   const indicator = uploadIndicator(
     root,
     {
@@ -122,6 +126,10 @@ export function initCoverUpload(
     body.append('file', file);
     let uploaded = false;
     let succeeded = false;
+    // The chosen file shows at once; a failed upload puts the earlier image back.
+    const previousSrc = el.image.getAttribute('src');
+    const local = preview.create(file);
+    if (local) el.image.src = local;
     const tracker = indicator.begin();
     try {
       const upload = await uploader(stagedURL(id), body, (fraction) => tracker.progress(fraction));
@@ -151,11 +159,22 @@ export function initCoverUpload(
       // The controls come back before the preview swaps in, so a failed or finished upload never
       // leaves them disabled.
       tracker.end(succeeded);
+      if (!succeeded && local) {
+        if (previousSrc === null) el.image.removeAttribute('src');
+        else el.image.src = previousSrc;
+        preview.revoke(local);
+      }
     }
     const previous = currentId;
     setStaged(id);
     if (previous && previous !== id) discardStaged(fetchFn, stagedURL(previous));
-    el.image.src = `${stagedURL(id)}?t=${Date.now()}`;
+    if (local) {
+      // The file is already on screen; no second download of it.
+      preview.revoke(shownBlob);
+      shownBlob = local;
+    } else {
+      el.image.src = `${stagedURL(id)}?t=${Date.now()}`;
+    }
     root.dataset.saveState = 'saved';
   }
 
@@ -176,6 +195,8 @@ export function initCoverUpload(
     setStaged('');
     if (liveURL) el.image.src = `${liveURL}?t=${Date.now()}`;
     else if (placeholderURL) el.image.src = placeholderURL;
+    preview.revoke(shownBlob);
+    shownBlob = '';
     root.dataset.saveState = 'saved';
   }
 
