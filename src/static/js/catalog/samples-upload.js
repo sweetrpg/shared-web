@@ -2,11 +2,16 @@ import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
   discardStaged,
+  fetchUploader,
   serialQueue,
   stagedName,
   uploadErrorKey,
+  uploadIndicator,
+  uploadTimeoutFor,
+  controlLock,
   validateImage,
   withCount,
+  xhrUploader,
 } from './upload-common.js';
 import { removeLabel } from './labels.js';
 
@@ -22,9 +27,21 @@ const DEFAULT_MAX_SAMPLES = 5;
  * Hooks inside the root: `data-samples="input|list|error|trigger"`; chips are cloned from
  * `<template data-sample-chip-template>` (with `img.chip-thumbnail`, `.chip-remove`). Text comes
  * from `data-err-*` (`data-err-cap` takes `{n}`), `data-text-alt`, and `data-label-remove-prefix`.
- * State is exposed as `data-save-state` on the root (`saved` | `failed`).
+ * Optional `data-samples="status"` (an aria-live region) and `data-samples="progress"` (a
+ * `<progress>`) show an uploading state with text from `data-text-uploading`,
+ * `data-text-saving` and `data-text-uploaded`; the choose control and the chips' remove buttons
+ * are disabled while an upload runs. State is exposed as `data-save-state` on the root
+ * (`saved` | `failed`) and `data-upload-state="uploading"` while uploading.
+ *
+ * `uploader(url, body, onProgress)` posts a file; the default has no progress, the page script
+ * passes an XHR one.
  */
-export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
+export function initSamplesUpload(
+  root,
+  fetchFn,
+  doc = root.ownerDocument,
+  uploader = fetchUploader(fetchFn),
+) {
   const assetsURL = root.dataset.assetsUrl;
   const owner = root.dataset.userSub;
   const sessionURL = root.dataset.sessionUrl;
@@ -47,6 +64,20 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   // added as a chip, so the cap holds while several are uploading.
   const enqueue = serialQueue();
   let inflight = 0;
+  let busy = false;
+  const lockRemoves = controlLock(doc, () => [...el.list.querySelectorAll('.chip-remove')]);
+  const indicator = uploadIndicator(
+    root,
+    {
+      status: root.querySelector('[data-samples="status"]'),
+      progress: root.querySelector('[data-samples="progress"]'),
+    },
+    (isBusy) => {
+      busy = isBusy;
+      updateUploadEnabled();
+      lockRemoves(isBusy);
+    },
+  );
 
   const chips = () => [...el.list.querySelectorAll('.chip')];
   const ids = () => chips().map((chip) => chip.dataset.id);
@@ -65,7 +96,7 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   function updateUploadEnabled() {
     const atCap = chips().length + inflight >= maxSamples;
     el.trigger.setAttribute('aria-disabled', atCap ? 'true' : 'false');
-    el.input.disabled = atCap;
+    el.input.disabled = atCap || busy;
   }
 
   async function saveList() {
@@ -115,6 +146,7 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
     remove.title = label;
     remove.setAttribute('aria-label', label);
     bindRemove(chip);
+    remove.disabled = busy;
     el.list.appendChild(chip);
     return chip;
   }
@@ -125,6 +157,11 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
   el.input.addEventListener('change', async () => {
     const file = el.input.files?.[0];
     if (!file) return;
+    if (busy) {
+      // A choice made while an upload runs is ignored, not queued behind it.
+      el.input.value = '';
+      return;
+    }
     clearError();
     if (chips().length + inflight >= maxSamples) {
       showError('cap');
@@ -142,12 +179,14 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
     body.append('file', file);
     inflight += 1;
     updateUploadEnabled();
+    const tracker = indicator.begin();
     try {
-      const upload = await fetchFn(stagedURL(id), { method: 'POST', body, credentials: 'include' });
+      const upload = await uploader(stagedURL(id), body, (fraction) => tracker.progress(fraction));
       if (!upload.ok) {
         showError(uploadErrorKey(upload.status), upload.status);
         inflight -= 1;
         updateUploadEnabled();
+        tracker.end(false);
         return;
       }
     } catch {
@@ -156,24 +195,41 @@ export function initSamplesUpload(root, fetchFn, doc = root.ownerDocument) {
       showError('network');
       inflight -= 1;
       updateUploadEnabled();
+      tracker.end(false);
       return;
     } finally {
       el.input.value = '';
     }
+    tracker.phase('textSaving');
     enqueue(async () => {
-      const chip = addChip(id);
-      inflight -= 1;
-      updateUploadEnabled();
-      if (!(await saveList())) {
-        chip.remove();
+      let saved = false;
+      let counted = true;
+      try {
+        const chip = addChip(id);
+        inflight -= 1;
+        counted = false;
         updateUploadEnabled();
-        discardStaged(fetchFn, stagedURL(id));
-        showError('save');
+        saved = await saveList();
+        if (!saved) {
+          chip.remove();
+          updateUploadEnabled();
+          discardStaged(fetchFn, stagedURL(id));
+          showError('save');
+        }
+      } finally {
+        // A throw anywhere above still releases the cap slot and the locked controls.
+        if (counted) {
+          inflight -= 1;
+          updateUploadEnabled();
+        }
+        tracker.end(saved);
       }
     });
   });
 }
 
 if (typeof document !== 'undefined') {
-  safeInit('[data-samples-upload]', (root) => initSamplesUpload(root, fetch.bind(window)));
+  safeInit('[data-samples-upload]', (root) =>
+    initSamplesUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window, uploadTimeoutFor(root))),
+  );
 }
