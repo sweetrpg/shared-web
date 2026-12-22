@@ -3,6 +3,7 @@ import {
   DEFAULT_MAX_BYTES,
   discardStaged,
   fetchUploader,
+  localPreview,
   serialQueue,
   stagedName,
   uploadErrorKey,
@@ -66,6 +67,13 @@ export function initSamplesUpload(
   let inflight = 0;
   let busy = false;
   const lockRemoves = controlLock(doc, () => [...el.list.querySelectorAll('.chip-remove')]);
+  const preview = localPreview(doc.defaultView);
+  // The object URL behind a chip's thumbnail, freed when the chip goes.
+  const blobs = new WeakMap();
+  const freeBlob = (chip) => {
+    preview.revoke(blobs.get(chip));
+    blobs.delete(chip);
+  };
   const indicator = uploadIndicator(
     root,
     {
@@ -126,6 +134,7 @@ export function initSamplesUpload(
         updateUploadEnabled();
         if (await saveList()) {
           discardStaged(fetchFn, stagedURL(chip.dataset.id));
+          freeBlob(chip);
           return;
         }
         el.list.insertBefore(chip, next);
@@ -135,11 +144,12 @@ export function initSamplesUpload(
     });
   }
 
-  function addChip(id) {
+  function addChip(id, localURL) {
     const chip = chipTemplate.content.firstElementChild.cloneNode(true);
     chip.dataset.id = id;
     const img = chip.querySelector('.chip-thumbnail');
-    img.src = stagedURL(id);
+    img.src = localURL ?? stagedURL(id);
+    if (localURL) blobs.set(chip, localURL);
     img.alt = root.dataset.textAlt ?? '';
     const remove = chip.querySelector('.chip-remove');
     const label = removeLabel(root, root.dataset.textAlt ?? '');
@@ -177,6 +187,7 @@ export function initSamplesUpload(
     const id = stagedName(owner);
     const body = new doc.defaultView.FormData();
     body.append('file', file);
+    const local = preview.create(file);
     inflight += 1;
     updateUploadEnabled();
     const tracker = indicator.begin();
@@ -187,6 +198,7 @@ export function initSamplesUpload(
         inflight -= 1;
         updateUploadEnabled();
         tracker.end(false);
+        preview.revoke(local);
         return;
       }
     } catch {
@@ -196,6 +208,7 @@ export function initSamplesUpload(
       inflight -= 1;
       updateUploadEnabled();
       tracker.end(false);
+      preview.revoke(local);
       return;
     } finally {
       el.input.value = '';
@@ -205,13 +218,14 @@ export function initSamplesUpload(
       let saved = false;
       let counted = true;
       try {
-        const chip = addChip(id);
+        const chip = addChip(id, local);
         inflight -= 1;
         counted = false;
         updateUploadEnabled();
         saved = await saveList();
         if (!saved) {
           chip.remove();
+          freeBlob(chip);
           updateUploadEnabled();
           discardStaged(fetchFn, stagedURL(id));
           showError('save');
@@ -230,6 +244,11 @@ export function initSamplesUpload(
 
 if (typeof document !== 'undefined') {
   safeInit('[data-samples-upload]', (root) =>
-    initSamplesUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window, uploadTimeoutFor(root))),
+    initSamplesUpload(
+      root,
+      fetch.bind(window),
+      root.ownerDocument,
+      xhrUploader(window, uploadTimeoutFor(root)),
+    ),
   );
 }
