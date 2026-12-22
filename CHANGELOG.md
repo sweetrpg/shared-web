@@ -1,3 +1,21 @@
+## [0.32.0] - 2026-12-22
+
+### 🚀 Features
+
+- *(catalog)* Show upload progress for cover and sample uploads
+- *(catalog)* Preview a chosen cover or sample from the file itself
+- *(catalog)* Downscale large photos in the browser before upload
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Make upload progress accessible and robust
+- *(catalog)* Honor data-upload-timeout on samples upload
+- *(catalog)* Drop a revoked preview when a removed cover has nothing to show instead
+- *(catalog)* Keep transparency, animation and orientation when downscaling
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.31.0
 ## [0.31.0] - 2026-12-18
 
 ### 🚀 Features
