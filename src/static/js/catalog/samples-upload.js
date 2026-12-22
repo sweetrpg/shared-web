@@ -230,6 +230,6 @@ export function initSamplesUpload(
 
 if (typeof document !== 'undefined') {
   safeInit('[data-samples-upload]', (root) =>
-    initSamplesUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window)),
+    initSamplesUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window, uploadTimeoutFor(root))),
   );
 }

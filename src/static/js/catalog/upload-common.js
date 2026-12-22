@@ -57,13 +57,6 @@ export function fetchUploader(fetchFn) {
   return (url, body) => fetchFn(url, { method: 'POST', body, credentials: 'include' });
 }
 
-/**
- * An uploader that reports progress: an `XMLHttpRequest` POST (`fetch` cannot report upload
- * progress). It resolves with `{ok, status}` like a fetch response, and rejects on a network
- * error, a timeout, or an abort, like fetch does. `onProgress` gets a fraction from 0 to 1 and is
- * only called when the browser knows the body's length. A stalled upload ends after `timeoutMs`
- * (default 120 s), through the same network-error path, so the controls never stay locked.
- */
 export const DEFAULT_UPLOAD_TIMEOUT_MS = 120000;
 
 /** The upload timeout a root asks for in whole seconds (`data-upload-timeout`), in ms. */
@@ -72,6 +65,13 @@ export function uploadTimeoutFor(root) {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_UPLOAD_TIMEOUT_MS;
 }
 
+/**
+ * An uploader that reports progress: an `XMLHttpRequest` POST (`fetch` cannot report upload
+ * progress). It resolves with `{ok, status}` like a fetch response, and rejects on a network
+ * error, a timeout, or an abort, like fetch does. `onProgress` gets a fraction from 0 to 1 and is
+ * only called when the browser knows the body's length. A stalled upload ends after `timeoutMs`
+ * (default 120 s), through the same network-error path, so the controls never stay locked.
+ */
 export function xhrUploader(win, timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS) {
   return (url, body, onProgress) =>
     new Promise((resolve, reject) => {
