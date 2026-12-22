@@ -158,16 +158,16 @@ test('a refused save does not leak into the next save', async () => {
   await flush();
   uploads[0].resolve({ ok: true, status: 200 });
   await flush();
-  choose(png);
-  await flush();
-  uploads[1].resolve({ ok: true, status: 200 });
-  await flush();
-  // The first save is in flight; the second chip is not added until it settles.
   assert.equal(sessions.length, 1);
   assert.equal(sessions[0].body.sampleAssetIds.length, 1);
   sessions[0].resolve({ ok: false, status: 500 });
   await flush();
   assert.equal(deletes.length, 1);
+  assert.deepEqual(ids(), []);
+  choose(png);
+  await flush();
+  uploads[1].resolve({ ok: true, status: 200 });
+  await flush();
   assert.equal(sessions.length, 2);
   assert.equal(sessions[1].body.sampleAssetIds.length, 1);
   assert.notEqual(sessions[1].body.sampleAssetIds[0], sessions[0].body.sampleAssetIds[0]);
@@ -176,18 +176,34 @@ test('a refused save does not leak into the next save', async () => {
   assert.equal(ids().length, 1);
 });
 
-test('the cap counts uploads still in flight', async () => {
+test('a second selection while an upload runs is ignored, not queued', async () => {
   const { fn, uploads } = controlled();
   const { q, choose, flush } = setup(fn);
   choose(png);
   await flush();
+  assert.equal(q('input').disabled, true);
   choose(png);
   await flush();
+  assert.equal(uploads.length, 1);
+  assert.equal(q('input').value, '');
+});
+
+test('the cap holds across uploads, one at a time', async () => {
+  const { fn, uploads, sessions } = controlled();
+  const { q, choose, flush } = setup(fn);
+  for (let i = 0; i < 2; i += 1) {
+    choose(png);
+    await flush();
+    uploads[i].resolve({ ok: true, status: 200 });
+    await flush();
+    sessions[i].resolve({ ok: true, status: 200 });
+    await flush();
+  }
+  assert.equal(q('input').disabled, true);
   choose(png);
   await flush();
   assert.equal(uploads.length, 2);
   assert.equal(q('error').textContent, 'At most 2');
-  assert.equal(q('input').disabled, true);
 });
 
 test('a missing hook throws so safeInit marks the root failed', () => {

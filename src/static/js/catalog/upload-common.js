@@ -61,14 +61,24 @@ export function fetchUploader(fetchFn) {
  * An uploader that reports progress: an `XMLHttpRequest` POST (`fetch` cannot report upload
  * progress). It resolves with `{ok, status}` like a fetch response, and rejects on a network
  * error, a timeout, or an abort, like fetch does. `onProgress` gets a fraction from 0 to 1 and is
- * only called when the browser knows the body's length.
+ * only called when the browser knows the body's length. A stalled upload ends after `timeoutMs`
+ * (default 120 s), through the same network-error path, so the controls never stay locked.
  */
-export function xhrUploader(win) {
+export const DEFAULT_UPLOAD_TIMEOUT_MS = 120000;
+
+/** The upload timeout a root asks for in whole seconds (`data-upload-timeout`), in ms. */
+export function uploadTimeoutFor(root) {
+  const seconds = Number(root.dataset.uploadTimeout);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : DEFAULT_UPLOAD_TIMEOUT_MS;
+}
+
+export function xhrUploader(win, timeoutMs = DEFAULT_UPLOAD_TIMEOUT_MS) {
   return (url, body, onProgress) =>
     new Promise((resolve, reject) => {
       const xhr = new win.XMLHttpRequest();
       xhr.open('POST', url);
       xhr.withCredentials = true;
+      xhr.timeout = timeoutMs;
       xhr.upload.addEventListener('progress', (event) => {
         if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
       });
@@ -85,25 +95,36 @@ export function xhrUploader(win) {
 /**
  * The "this is working" state of an upload area. `begin()` starts one upload and returns a handle
  * with `progress(fraction)`, `phase(textKey)` and `end(ok)`. While any upload is active the root
- * carries `data-upload-state="uploading"` and `aria-busy="true"`, the optional `status` element
- * (an aria-live region) shows the current phase's text from the root's `data-text-*`, and the
- * optional `progress` element (a `<progress>`) is shown with the average fraction, or left
- * indeterminate while any active upload has not reported one. When the last upload ends, the
- * status shows `data-text-uploaded` after a success and is cleared after a failure.
- * `onBusyChange(busy)` lets the caller disable its controls.
+ * carries `data-upload-state="uploading"`, the optional `status` element (an aria-live region)
+ * shows the current phase's text from the root's `data-text-*`, and the optional `progress`
+ * element (a `<progress>`, given `aria-busy` and an accessible name from `data-text-uploading`
+ * when it has none) is shown with the average fraction, or left indeterminate while any active
+ * upload has not reported one. The status is written only when its text changes, so progress
+ * events do not make a screen reader repeat it; it moves to the saving text once the body is sent
+ * (fraction 1). `aria-busy` is not set on the root, which holds the live region and would
+ * suppress its announcements. When the last upload ends, the status shows `data-text-uploaded`
+ * after a success and is cleared after a failure. `onBusyChange(busy)` is called when the busy
+ * state changes, so the caller can lock its controls.
  */
 export function uploadIndicator(root, { status, progress }, onBusyChange = () => {}) {
   const active = new Map();
   let phaseKey = 'textUploading';
+  let lastBusy = false;
   const text = (key) => root.dataset[key] ?? '';
+  const setStatus = (value) => {
+    if (status && status.textContent !== value) status.textContent = value;
+  };
+  if (progress && !progress.hasAttribute('aria-label') && !progress.hasAttribute('aria-labelledby')) {
+    progress.setAttribute('aria-label', text('textUploading'));
+  }
 
   function render() {
     const busy = active.size > 0;
     if (busy) root.dataset.uploadState = 'uploading';
     else delete root.dataset.uploadState;
-    root.setAttribute('aria-busy', busy ? 'true' : 'false');
-    if (status && busy) status.textContent = text(phaseKey);
+    if (busy) setStatus(text(phaseKey));
     if (progress) {
+      progress.setAttribute('aria-busy', busy ? 'true' : 'false');
       progress.hidden = !busy;
       const fractions = [...active.values()];
       if (busy && fractions.every((value) => value !== null)) {
@@ -113,7 +134,10 @@ export function uploadIndicator(root, { status, progress }, onBusyChange = () =>
         progress.removeAttribute('value');
       }
     }
-    onBusyChange(busy);
+    if (busy !== lastBusy) {
+      lastBusy = busy;
+      onBusyChange(busy);
+    }
   }
 
   return {
@@ -121,11 +145,13 @@ export function uploadIndicator(root, { status, progress }, onBusyChange = () =>
       const key = Symbol('upload');
       active.set(key, null);
       phaseKey = 'textUploading';
-      if (status) status.textContent = text(phaseKey);
       render();
       return {
         progress(fraction) {
-          if (active.has(key)) active.set(key, Math.min(1, Math.max(0, fraction)));
+          if (!active.has(key)) return;
+          active.set(key, Math.min(1, Math.max(0, fraction)));
+          // The whole body is sent; what is left is the server storing it.
+          if (fraction >= 1 && text('textSaving')) phaseKey = 'textSaving';
           render();
         },
         phase(textKey) {
@@ -135,9 +161,30 @@ export function uploadIndicator(root, { status, progress }, onBusyChange = () =>
         end(ok) {
           active.delete(key);
           render();
-          if (status && active.size === 0) status.textContent = ok ? text('textUploaded') : '';
+          if (active.size === 0) setStatus(ok ? text('textUploaded') : '');
         },
       };
     },
+  };
+}
+
+/**
+ * Disables controls while an upload runs without losing the keyboard's place: a focused control
+ * that gets disabled would drop focus to the page, so the one that had focus is focused again
+ * when the controls come back. `getControls()` is read each time, for controls added later.
+ * Returns `lock(busy)`.
+ */
+export function controlLock(doc, getControls) {
+  let focused = null;
+  return (busy) => {
+    const controls = getControls();
+    if (busy) {
+      focused = controls.includes(doc.activeElement) ? doc.activeElement : null;
+    }
+    for (const control of controls) control.disabled = busy;
+    if (!busy && focused) {
+      if (focused.isConnected) focused.focus();
+      focused = null;
+    }
   };
 }

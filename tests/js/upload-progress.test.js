@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { initCoverUpload } from '../../src/static/js/catalog/cover-upload.js';
 import { initSamplesUpload } from '../../src/static/js/catalog/samples-upload.js';
-import { uploadIndicator, xhrUploader } from '../../src/static/js/catalog/upload-common.js';
+import {
+  DEFAULT_UPLOAD_TIMEOUT_MS,
+  uploadIndicator,
+  uploadTimeoutFor,
+  xhrUploader,
+} from '../../src/static/js/catalog/upload-common.js';
 
 const png = { type: 'image/png', size: 100 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -43,7 +48,8 @@ test('choosing a cover shows the uploading state, a progress bar, and disables t
   choose(png);
   await flush();
   assert.equal(root.dataset.uploadState, 'uploading');
-  assert.equal(root.getAttribute('aria-busy'), 'true');
+  assert.equal(q('progress').getAttribute('aria-busy'), 'true');
+  assert.equal(root.hasAttribute('aria-busy'), false);
   assert.equal(q('status').textContent, 'Uploading cover...');
   assert.equal(q('progress').hidden, false);
   assert.equal(q('input').disabled, true);
@@ -80,7 +86,7 @@ test('after the upload the status says saving, then done, and the controls come 
   assert.equal(q('input').disabled, false);
   assert.equal(q('remove').disabled, false);
   assert.equal(root.dataset.uploadState, undefined);
-  assert.equal(root.getAttribute('aria-busy'), 'false');
+  assert.equal(q('progress').getAttribute('aria-busy'), 'false');
 });
 
 test('a refused upload clears the state, shows the error, and re-enables the controls', async () => {
@@ -257,4 +263,112 @@ test('xhrUploader reports upload progress, resolves with the status, and rejects
   const failed = upload('https://a.example/y', 'body');
   FakeXHR.last.handlers.error();
   await assert.rejects(failed);
+});
+
+test('progress events do not rewrite the status text, so it is announced once', async () => {
+  const { q, choose, calls, root } = coverSetup();
+  const doc = root.ownerDocument;
+  const View = doc.defaultView;
+  let writes = 0;
+  const observer = new View.MutationObserver((records) => (writes += records.length));
+  observer.observe(q('status'), { childList: true, characterData: true, subtree: true });
+  choose(png);
+  await flush();
+  for (const fraction of [0.1, 0.2, 0.3, 0.4, 0.5]) calls[0].onProgress(fraction);
+  await flush();
+  assert.equal(writes, 1, 'the uploading text was written once');
+  observer.disconnect();
+});
+
+test('the status moves to the saving text once the whole body is sent', async () => {
+  const { q, choose, calls } = coverSetup();
+  choose(png);
+  await flush();
+  calls[0].onProgress(0.5);
+  assert.equal(q('status').textContent, 'Uploading cover...');
+  calls[0].onProgress(1);
+  assert.equal(q('status').textContent, 'Saving...');
+});
+
+test('the progress bar has an accessible name and the root is not aria-busy', async () => {
+  const { root, q } = coverSetup();
+  assert.equal(q('progress').getAttribute('aria-label'), 'Uploading cover...');
+  assert.equal(root.hasAttribute('aria-busy'), false);
+});
+
+test('the control that had focus gets it back when the upload ends', async () => {
+  const { q, choose, calls, root } = coverSetup();
+  q('remove').hidden = false;
+  q('remove').focus();
+  assert.equal(root.ownerDocument.activeElement, q('remove'));
+  choose(png);
+  await flush();
+  assert.equal(q('remove').disabled, true);
+  calls[0].resolve({ ok: false, status: 500 });
+  await flush();
+  assert.equal(q('remove').disabled, false);
+  assert.equal(root.ownerDocument.activeElement, q('remove'));
+});
+
+test('a second cover choice while an upload runs is ignored', async () => {
+  const { choose, calls } = coverSetup();
+  choose(png);
+  await flush();
+  choose(png);
+  await flush();
+  assert.equal(calls.length, 1);
+});
+
+test('a throw while adding a sample chip still releases the controls', async () => {
+  const dom = new JSDOM(`<div id="f" data-samples-upload data-assets-url="https://a.example"
+    data-user-sub="auth0-abc" data-session-url="/s/samples" data-max-samples="5"
+    data-text-uploading="Uploading sample..." data-err-save="Not saved" data-text-alt="Sample">
+    <div data-samples="list"></div><label data-samples="trigger"></label>
+    <input type="file" data-samples="input"><p data-samples="error" hidden></p>
+    <p data-samples="status"></p><progress data-samples="progress" hidden></progress>
+    <template data-sample-chip-template></template></div>`);
+  const root = dom.window.document.getElementById('f');
+  const { calls, uploader } = manualUploader();
+  initSamplesUpload(root, sessionOk, dom.window.document, uploader);
+  const input = root.querySelector('[data-samples="input"]');
+  Object.defineProperty(input, 'files', { value: [png], configurable: true });
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await flush();
+  calls[0].resolve({ ok: true, status: 200 });
+  await flush();
+  assert.equal(input.disabled, false);
+  assert.equal(root.dataset.uploadState, undefined);
+});
+
+test('uploadTimeoutFor reads whole seconds and ignores anything unusable', () => {
+  const rootWith = (value) => ({ dataset: value === undefined ? {} : { uploadTimeout: value } });
+  assert.equal(uploadTimeoutFor(rootWith(undefined)), DEFAULT_UPLOAD_TIMEOUT_MS);
+  assert.equal(uploadTimeoutFor(rootWith('30')), 30000);
+  for (const bad of ['-5', '0', 'abc', '']) {
+    assert.equal(uploadTimeoutFor(rootWith(bad)), DEFAULT_UPLOAD_TIMEOUT_MS, bad);
+  }
+});
+
+test('xhrUploader gives the request a timeout that ends through the network-error path', async () => {
+  class FakeXHR {
+    static last;
+    constructor() {
+      FakeXHR.last = this;
+      this.handlers = {};
+      this.upload = { addEventListener() {} };
+    }
+    open() {}
+    addEventListener(name, fn) {
+      this.handlers[name] = fn;
+    }
+    send() {}
+  }
+  const upload = xhrUploader({ XMLHttpRequest: FakeXHR });
+  const done = upload('https://a.example/x', 'body');
+  assert.equal(FakeXHR.last.timeout, DEFAULT_UPLOAD_TIMEOUT_MS);
+  FakeXHR.last.handlers.timeout();
+  await assert.rejects(done);
+  const custom = xhrUploader({ XMLHttpRequest: FakeXHR }, 5000);
+  custom('https://a.example/y', 'body').catch(() => {});
+  assert.equal(FakeXHR.last.timeout, 5000);
 });

@@ -7,6 +7,8 @@ import {
   stagedName,
   uploadErrorKey,
   uploadIndicator,
+  uploadTimeoutFor,
+  controlLock,
   validateImage,
   xhrUploader,
 } from './upload-common.js';
@@ -51,15 +53,17 @@ export function initCoverUpload(
   // After a removal the preview shows the live cover, or the placeholder when there is none.
   const placeholderURL = root.dataset.placeholderUrl ?? '';
   const stagedURL = (id) => `${assetsURL}/asset/cover-staged/${id}`;
+  let busy = false;
+  const lock = controlLock(doc, () => [el.input, el.remove]);
   const indicator = uploadIndicator(
     root,
     {
       status: root.querySelector('[data-cover="status"]'),
       progress: root.querySelector('[data-cover="progress"]'),
     },
-    (busy) => {
-      el.input.disabled = busy;
-      el.remove.disabled = busy;
+    (isBusy) => {
+      busy = isBusy;
+      lock(isBusy);
     },
   );
   let currentId = root.dataset.stagedId ?? '';
@@ -97,6 +101,11 @@ export function initCoverUpload(
 
   el.input.addEventListener('change', () => {
     const file = el.input.files?.[0];
+    if (busy) {
+      // A choice made while an upload runs is ignored, not queued behind it.
+      el.input.value = '';
+      return;
+    }
     if (file) enqueue(() => uploadCover(file));
   });
 
@@ -182,6 +191,6 @@ export function initCoverUpload(
 
 if (typeof document !== 'undefined') {
   safeInit('[data-cover-upload]', (root) =>
-    initCoverUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window)),
+    initCoverUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window, uploadTimeoutFor(root))),
   );
 }

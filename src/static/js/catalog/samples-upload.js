@@ -7,6 +7,8 @@ import {
   stagedName,
   uploadErrorKey,
   uploadIndicator,
+  uploadTimeoutFor,
+  controlLock,
   validateImage,
   withCount,
   xhrUploader,
@@ -63,6 +65,7 @@ export function initSamplesUpload(
   const enqueue = serialQueue();
   let inflight = 0;
   let busy = false;
+  const lockRemoves = controlLock(doc, () => [...el.list.querySelectorAll('.chip-remove')]);
   const indicator = uploadIndicator(
     root,
     {
@@ -72,7 +75,7 @@ export function initSamplesUpload(
     (isBusy) => {
       busy = isBusy;
       updateUploadEnabled();
-      for (const button of el.list.querySelectorAll('.chip-remove')) button.disabled = busy;
+      lockRemoves(isBusy);
     },
   );
 
@@ -154,6 +157,11 @@ export function initSamplesUpload(
   el.input.addEventListener('change', async () => {
     const file = el.input.files?.[0];
     if (!file) return;
+    if (busy) {
+      // A choice made while an upload runs is ignored, not queued behind it.
+      el.input.value = '';
+      return;
+    }
     clearError();
     if (chips().length + inflight >= maxSamples) {
       showError('cap');
@@ -194,17 +202,28 @@ export function initSamplesUpload(
     }
     tracker.phase('textSaving');
     enqueue(async () => {
-      const chip = addChip(id);
-      inflight -= 1;
-      updateUploadEnabled();
-      const saved = await saveList();
-      if (!saved) {
-        chip.remove();
+      let saved = false;
+      let counted = true;
+      try {
+        const chip = addChip(id);
+        inflight -= 1;
+        counted = false;
         updateUploadEnabled();
-        discardStaged(fetchFn, stagedURL(id));
-        showError('save');
+        saved = await saveList();
+        if (!saved) {
+          chip.remove();
+          updateUploadEnabled();
+          discardStaged(fetchFn, stagedURL(id));
+          showError('save');
+        }
+      } finally {
+        // A throw anywhere above still releases the cap slot and the locked controls.
+        if (counted) {
+          inflight -= 1;
+          updateUploadEnabled();
+        }
+        tracker.end(saved);
       }
-      tracker.end(saved);
     });
   });
 }
