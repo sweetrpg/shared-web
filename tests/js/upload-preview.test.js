@@ -123,6 +123,27 @@ test('removing the staged cover frees the file URL and brings the live cover bac
   assert.deepEqual(log.revoked, ['blob:test/1']);
 });
 
+test('removing with no live cover and no placeholder leaves no revoked blob behind', async () => {
+  const dom = new JSDOM(`<div id="f" data-cover-upload data-assets-url="https://a.example"
+    data-user-sub="auth0-abc" data-session-url="/s/cover">
+    <img data-cover="image"><input type="file" data-cover="input">
+    <button type="button" data-cover="remove"></button><p data-cover="error" hidden></p></div>`);
+  const log = withObjectURLs(dom.window);
+  const root = dom.window.document.getElementById('f');
+  const { calls, uploader } = manualUploader();
+  initCoverUpload(root, ok, dom.window.document, uploader);
+  const input = root.querySelector('[data-cover="input"]');
+  Object.defineProperty(input, 'files', { value: [png], configurable: true });
+  input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await flush();
+  calls[0].resolve({ ok: true, status: 200 });
+  await flush();
+  root.querySelector('[data-cover="remove"]').dispatchEvent(new dom.window.MouseEvent('click'));
+  await flush();
+  assert.equal(root.querySelector('[data-cover="image"]').hasAttribute('src'), false);
+  assert.deepEqual(log.revoked, ['blob:test/1']);
+});
+
 test('without object URL support the cover still loads from the server as before', async () => {
   const { q, choose, calls } = coverSetup({ objectURLs: false });
   choose(png);

@@ -195,6 +195,7 @@ export function initCoverUpload(
     setStaged('');
     if (liveURL) el.image.src = `${liveURL}?t=${Date.now()}`;
     else if (placeholderURL) el.image.src = placeholderURL;
+    else el.image.removeAttribute('src');
     preview.revoke(shownBlob);
     shownBlob = '';
     root.dataset.saveState = 'saved';

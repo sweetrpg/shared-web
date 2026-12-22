@@ -186,6 +186,10 @@ export function controlLock(doc, getControls) {
       if (focused.isConnected) focused.focus();
       focused = null;
     }
+  };
+}
+
+/**
  * Shows a chosen file at once from the browser's own copy instead of waiting for the server to
  * serve it back: `create(file)` returns an object URL, or `null` when the browser has none (the
  * caller then falls back to the server's URL), and `revoke(url)` frees it. An object URL is a
