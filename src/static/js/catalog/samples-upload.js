@@ -1,3 +1,4 @@
+import { preparerFor } from './image-prepare.js';
 import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
@@ -35,13 +36,16 @@ const DEFAULT_MAX_SAMPLES = 5;
  * (`saved` | `failed`) and `data-upload-state="uploading"` while uploading.
  *
  * `uploader(url, body, onProgress)` posts a file; the default has no progress, the page script
- * passes an XHR one.
+ * passes an XHR one. `prepare(file)` may return a smaller copy to upload (the page script passes
+ * `prepareImage`; the size limit applies to its result); `data-max-side`,
+ * `data-downscale-min-bytes` and `data-downscale="off"` tune it.
  */
 export function initSamplesUpload(
   root,
   fetchFn,
   doc = root.ownerDocument,
   uploader = fetchUploader(fetchFn),
+  prepare = async (file) => file,
 ) {
   const assetsURL = root.dataset.assetsUrl;
   const owner = root.dataset.userSub;
@@ -178,20 +182,30 @@ export function initSamplesUpload(
       el.input.value = '';
       return;
     }
-    const problem = validateImage(file, maxBytes);
+    // The type is checked now; the size limit applies to what is uploaded, possibly a smaller copy.
+    const problem = validateImage(file, Infinity);
     if (problem) {
       showError(problem);
       el.input.value = '';
       return;
     }
     const id = stagedName(owner);
-    const body = new doc.defaultView.FormData();
-    body.append('file', file);
     const local = preview.create(file);
     inflight += 1;
     updateUploadEnabled();
     const tracker = indicator.begin();
     try {
+      const toUpload = await prepare(file);
+      if (toUpload.size > maxBytes) {
+        showError('size');
+        inflight -= 1;
+        updateUploadEnabled();
+        tracker.end(false);
+        preview.revoke(local);
+        return;
+      }
+      const body = new doc.defaultView.FormData();
+      body.append('file', toUpload);
       const upload = await uploader(stagedURL(id), body, (fraction) => tracker.progress(fraction));
       if (!upload.ok) {
         showError(uploadErrorKey(upload.status), upload.status);
@@ -249,6 +263,7 @@ if (typeof document !== 'undefined') {
       fetch.bind(window),
       root.ownerDocument,
       xhrUploader(window, uploadTimeoutFor(root)),
+      preparerFor(root, window),
     ),
   );
 }

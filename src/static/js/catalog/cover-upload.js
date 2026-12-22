@@ -1,3 +1,4 @@
+import { preparerFor } from './image-prepare.js';
 import { safeInit } from './safe-init.js';
 import {
   DEFAULT_MAX_BYTES,
@@ -30,13 +31,16 @@ const HOOKS = ['image', 'input', 'remove', 'error'];
  * and `data-upload-state="uploading"` while uploading.
  *
  * `uploader(url, body, onProgress)` posts the file; the default has no progress, the page
- * script passes an XHR one.
+ * script passes an XHR one. `prepare(file)` may return a smaller copy to upload (the page script
+ * passes `prepareImage`, which downscales a large photo; the size limit applies to its result).
+ * Optional `data-max-side`, `data-downscale-min-bytes` and `data-downscale="off"` tune it.
  */
 export function initCoverUpload(
   root,
   fetchFn,
   doc = root.ownerDocument,
   uploader = fetchUploader(fetchFn),
+  prepare = async (file) => file,
 ) {
   const assetsURL = root.dataset.assetsUrl;
   const owner = root.dataset.userSub;
@@ -113,25 +117,32 @@ export function initCoverUpload(
     if (file) enqueue(() => uploadCover(file));
   });
 
-  async function uploadCover(file) {
+  async function uploadCover(chosen) {
     clearError();
-    const problem = validateImage(file, maxBytes);
+    // The type is checked now; the size limit applies to what is actually uploaded, which may be
+    // a smaller copy of the chosen file.
+    const problem = validateImage(chosen, Infinity);
     if (problem) {
       showError(problem);
       el.input.value = '';
       return;
     }
     const id = stagedName(owner);
-    const body = new doc.defaultView.FormData();
-    body.append('file', file);
     let uploaded = false;
     let succeeded = false;
     // The chosen file shows at once; a failed upload puts the earlier image back.
     const previousSrc = el.image.getAttribute('src');
-    const local = preview.create(file);
+    const local = preview.create(chosen);
     if (local) el.image.src = local;
     const tracker = indicator.begin();
     try {
+      const toUpload = await prepare(chosen);
+      if (toUpload.size > maxBytes) {
+        showError('size');
+        return;
+      }
+      const body = new doc.defaultView.FormData();
+      body.append('file', toUpload);
       const upload = await uploader(stagedURL(id), body, (fraction) => tracker.progress(fraction));
       uploaded = true;
       if (!upload.ok) {
@@ -213,6 +224,12 @@ export function initCoverUpload(
 
 if (typeof document !== 'undefined') {
   safeInit('[data-cover-upload]', (root) =>
-    initCoverUpload(root, fetch.bind(window), root.ownerDocument, xhrUploader(window, uploadTimeoutFor(root))),
+    initCoverUpload(
+      root,
+      fetch.bind(window),
+      root.ownerDocument,
+      xhrUploader(window, uploadTimeoutFor(root)),
+      preparerFor(root, window),
+    ),
   );
 }
