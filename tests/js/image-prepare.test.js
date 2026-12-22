@@ -1,15 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { prepareImage, preparerFor } from '../../src/static/js/catalog/image-prepare.js';
+import {
+  isAnimated,
+  prepareImage,
+  preparerFor,
+} from '../../src/static/js/catalog/image-prepare.js';
 import { initCoverUpload } from '../../src/static/js/catalog/cover-upload.js';
 import { initSamplesUpload } from '../../src/static/js/catalog/samples-upload.js';
 
 const MB = 1024 * 1024;
-const photo = (size = 3 * MB, name = 'IMG_0001.JPG') => ({ type: 'image/jpeg', size, name });
+const JPEG_HEAD = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10];
+const withBytes = (bytes, fields) => ({
+  ...fields,
+  slice: () => ({ arrayBuffer: async () => Uint8Array.from(bytes).buffer }),
+});
+const photo = (size = 3 * MB, name = 'IMG_0001.JPG') =>
+  withBytes(JPEG_HEAD, { type: 'image/jpeg', size, name });
+const text = (value) => [...value].map((ch) => ch.charCodeAt(0));
+const pngHead = (...chunks) => [
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ...chunks.flatMap((name) => [0, 0, 0, 0, ...text(name), 0, 0, 0, 0]),
+];
+const png = (size = 3 * MB, bytes = pngHead('IHDR', 'IDAT')) =>
+  withBytes(bytes, { type: 'image/png', size, name: 'shot.png' });
 
 /** A fake browser: records what the canvas was asked to do and what the encoder was given. */
-function fakeBrowser({ width = 4000, height = 3000, encoded = { webp: 400 * 1024, jpeg: 500 * 1024 } } = {}) {
+function fakeBrowser({
+  width = 4000,
+  height = 3000,
+  encoded = { webp: 400 * 1024, jpeg: 500 * 1024, png: 600 * 1024 },
+  readsOrientation = true,
+  neverEncodes = false,
+} = {}) {
   const calls = { bitmapOptions: [], draws: [], fills: 0, encodes: [], closed: 0, canvas: null };
   const context = {
     fillStyle: '',
@@ -19,7 +42,7 @@ function fakeBrowser({ width = 4000, height = 3000, encoded = { webp: 400 * 1024
   };
   const deps = {
     createBitmap: async (file, options) => {
-      calls.bitmapOptions.push(options);
+      if (readsOrientation) calls.bitmapOptions.push({ imageOrientation: options.imageOrientation });
       return { width, height, close: () => (calls.closed += 1) };
     },
     makeCanvas: () => {
@@ -29,7 +52,8 @@ function fakeBrowser({ width = 4000, height = 3000, encoded = { webp: 400 * 1024
         getContext: () => context,
         toBlob: (callback, type, quality) => {
           calls.encodes.push([type, quality]);
-          const kind = type === 'image/webp' ? 'webp' : 'jpeg';
+          if (neverEncodes) return;
+          const kind = type === 'image/webp' ? 'webp' : type === 'image/png' ? 'png' : 'jpeg';
           callback(encoded[kind] == null ? null : { type: encoded.type?.[kind] ?? type, size: encoded[kind] });
         },
       };
@@ -250,4 +274,90 @@ test('a sample uploads the prepared copy and a copy over the limit is refused', 
   assert.equal(uploads, 0);
   assert.equal(bad.root.querySelector('[data-samples="error"]').textContent, 'Too big');
   assert.equal(bad.root.querySelectorAll('.chip').length, 0);
+});
+
+const noWebP = { webp: 900 * 1024, jpeg: 500 * 1024, png: 700 * 1024, type: { webp: 'image/png' } };
+
+test('a transparent PNG is never flattened when WebP is not written: it stays PNG or is left alone', async () => {
+  const smaller = fakeBrowser({ encoded: noWebP });
+  const out = await prepareImage(png(), {}, smaller.deps);
+  assert.deepEqual(
+    smaller.calls.encodes.map(([type]) => type),
+    ['image/webp', 'image/png'],
+  );
+  assert.equal(smaller.calls.fills, 0, 'no white background was painted');
+  assert.equal(out.type, 'image/png');
+  assert.equal(out.name, 'shot.png');
+
+  const notSmaller = fakeBrowser({ encoded: { ...noWebP, png: 5 * MB } });
+  const original = png();
+  assert.equal(await prepareImage(original, {}, notSmaller.deps), original);
+  assert.equal(notSmaller.calls.fills, 0);
+});
+
+test('a WebP source without WebP encoding is treated as possibly transparent too', async () => {
+  const { deps, calls } = fakeBrowser({ encoded: noWebP });
+  const source = withBytes(text('RIFF....WEBPVP8 '), { type: 'image/webp', size: 3 * MB, name: 'a.webp' });
+  const out = await prepareImage(source, {}, deps);
+  assert.equal(calls.fills, 0);
+  assert.equal(out.type, 'image/png');
+});
+
+test('isAnimated recognizes GIF, animated WebP, and APNG, and passes still images', () => {
+  assert.equal(isAnimated(Uint8Array.from(text('GIF89a'))), true);
+  const webp = (flags, extra = []) =>
+    Uint8Array.from([...text('RIFF'), 0, 0, 0, 0, ...text('WEBP'), ...text('VP8X'), 10, 0, 0, 0, flags, 0, 0, 0, ...extra]);
+  assert.equal(isAnimated(webp(0x02)), true);
+  assert.equal(isAnimated(webp(0x00)), false);
+  assert.equal(isAnimated(webp(0x00, text('ANIM'))), true);
+  assert.equal(isAnimated(Uint8Array.from(pngHead('IHDR', 'acTL', 'IDAT'))), true);
+  assert.equal(isAnimated(Uint8Array.from(pngHead('IHDR', 'IDAT'))), false);
+  assert.equal(isAnimated(Uint8Array.from(JPEG_HEAD)), false);
+});
+
+test('a moving picture is left alone, whatever type it claims', async () => {
+  const cases = [
+    withBytes(text('GIF89a'), { type: 'image/png', size: 3 * MB, name: 'renamed.png' }),
+    png(3 * MB, pngHead('IHDR', 'acTL', 'IDAT')),
+  ];
+  for (const file of cases) {
+    const { deps, calls } = fakeBrowser();
+    assert.equal(await prepareImage(file, {}, deps), file);
+    assert.deepEqual(calls.bitmapOptions, [], 'it was not even decoded');
+  }
+});
+
+test('an unreadable head means the original is uploaded', async () => {
+  const { deps } = fakeBrowser();
+  const file = { type: 'image/jpeg', size: 3 * MB, name: 'x.jpg' };
+  assert.equal(await prepareImage(file, {}, deps), file);
+});
+
+test('a browser that ignores the EXIF orientation option gets its JPEGs left alone, other types processed', async () => {
+  const ignoring = fakeBrowser({ readsOrientation: false });
+  const jpeg = photo();
+  assert.equal(await prepareImage(jpeg, {}, ignoring.deps), jpeg);
+  assert.equal(ignoring.calls.closed, 1, 'the decoded bitmap was still released');
+  const other = fakeBrowser({ readsOrientation: false });
+  const out = await prepareImage(png(), {}, other.deps);
+  assert.equal(out.type, 'image/webp');
+});
+
+test('a setting that is not a positive number falls back to the default', async () => {
+  const { deps, calls } = fakeBrowser();
+  await prepareImage(photo(), { maxSide: -5, quality: 'abc', minBytes: 0 }, deps);
+  assert.equal(calls.canvas.width, 1600);
+  assert.equal(calls.encodes[0][1], 0.85);
+  const dom = new JSDOM('<div id="a" data-max-side="-5" data-downscale-min-bytes="abc"></div>');
+  const small = photo(200 * 1024);
+  const prepare = preparerFor(dom.window.document.getElementById('a'), dom.window);
+  assert.equal(await prepare(small), small, 'a bad min-bytes means the default, not 0');
+});
+
+test('an encoder that never answers cannot hang the upload', async () => {
+  const { deps } = fakeBrowser({ neverEncodes: true });
+  const file = photo();
+  const started = Date.now();
+  assert.equal(await prepareImage(file, { encodeTimeoutMs: 50 }, deps), file);
+  assert.ok(Date.now() - started < 2000);
 });

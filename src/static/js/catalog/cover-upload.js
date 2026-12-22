@@ -5,6 +5,7 @@ import {
   discardStaged,
   fetchUploader,
   localPreview,
+  positiveNumber,
   serialQueue,
   stagedName,
   uploadErrorKey,
@@ -53,7 +54,7 @@ export function initCoverUpload(
     el[hook] = root.querySelector(`[data-cover="${hook}"]`);
     if (!el[hook]) throw new Error(`cover upload hook missing: ${hook}`);
   }
-  const maxBytes = Number(root.dataset.maxBytes) || DEFAULT_MAX_BYTES;
+  const maxBytes = positiveNumber(root.dataset.maxBytes, DEFAULT_MAX_BYTES);
   const liveURL = root.dataset.liveCoverPath ? `${assetsURL}/${root.dataset.liveCoverPath}` : '';
   // After a removal the preview shows the live cover, or the placeholder when there is none.
   const placeholderURL = root.dataset.placeholderUrl ?? '';

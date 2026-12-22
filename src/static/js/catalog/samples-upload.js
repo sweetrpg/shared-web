@@ -5,6 +5,7 @@ import {
   discardStaged,
   fetchUploader,
   localPreview,
+  positiveNumber,
   serialQueue,
   stagedName,
   uploadErrorKey,
@@ -60,8 +61,8 @@ export function initSamplesUpload(
   }
   const chipTemplate = root.querySelector('template[data-sample-chip-template]');
   if (!chipTemplate) throw new Error('samples upload markup is incomplete');
-  const maxSamples = Number(root.dataset.maxSamples) || DEFAULT_MAX_SAMPLES;
-  const maxBytes = Number(root.dataset.maxBytes) || DEFAULT_MAX_BYTES;
+  const maxSamples = positiveNumber(root.dataset.maxSamples, DEFAULT_MAX_SAMPLES);
+  const maxBytes = positiveNumber(root.dataset.maxBytes, DEFAULT_MAX_BYTES);
   const stagedURL = (id) => `${assetsURL}/asset/sample-staged/${id}`;
   let latest = 0;
   // Chip changes run one at a time, so a refused save rolls back against the list the previous

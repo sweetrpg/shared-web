@@ -217,3 +217,9 @@ export function localPreview(win) {
     },
   };
 }
+
+/** `value` as a positive finite number, else `fallback` (a negative, zero, or text setting is ignored). */
+export function positiveNumber(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) && number > 0 ? number : fallback;
+}
