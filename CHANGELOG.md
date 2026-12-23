@@ -1,3 +1,12 @@
+## [0.33.0] - 2026-12-23
+
+### 🚀 Features
+
+- *(css)* Add a destructive .btn-danger button style
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.32.0
 ## [0.32.0] - 2026-12-22
 
 ### 🚀 Features
