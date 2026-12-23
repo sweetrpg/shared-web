@@ -361,6 +361,14 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
  * shared ramp's unrelated teal instead. */
 .btn-primary:hover { background: color-mix(in srgb, var(--color-accent) 85%, black); }
 .btn-primary:active { background: color-mix(in srgb, var(--color-accent) 70%, black); }
+/* Destructive action button: the danger red of .tag-danger, solid, with a text color that keeps
+ * contrast on it in both themes. */
+.btn-danger { background: #7a1212; color: #fff; }
+.btn-danger:hover { background: color-mix(in srgb, #7a1212 85%, black); }
+.btn-danger:active { background: color-mix(in srgb, #7a1212 70%, black); }
+[data-theme="dark"] .btn-danger { background: #f5a3a3; color: #2b0a0a; }
+[data-theme="dark"] .btn-danger:hover { background: color-mix(in srgb, #f5a3a3 85%, black); }
+[data-theme="dark"] .btn-danger:active { background: color-mix(in srgb, #f5a3a3 70%, black); }
 .btn-secondary { border-color: var(--color-divider); }
 .btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
 .btn-secondary:active { background: color-mix(in srgb, var(--color-text) 14%, transparent); }
