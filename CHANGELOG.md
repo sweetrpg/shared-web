@@ -1,3 +1,27 @@
+## [0.36.0] - 2026-12-27
+
+### 🚀 Features
+
+- *(catalog)* Host the staged-cover reclaim script
+- *(catalog)* Host the entity-create popup script
+- *(catalog)* Host the inline field editor and an Enter-only submit guard
+
+### 🐛 Bug Fixes
+
+- *(a11y)* Footer text contrast and underlined footer links
+- *(a11y)* Style page-header h1 like h2
+- *(catalog)* Harden the field editor; drop the enter-only guard mode
+- *(catalog)* Leave focus alone when a field edit cancels on blur
+- *(a11y)* Size section headings the same as h2 or h3
+
+### 🧪 Testing
+
+- *(catalog)* Cover the popup's failed import, in-flight guard and network error
+- *(catalog)* Expect the notes label after a commit
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.35.0
 ## [0.35.0] - 2026-12-26
 
 ### 🚀 Features
