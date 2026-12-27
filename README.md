@@ -167,6 +167,20 @@ Each script gets a section here, in this format:
 - **Writes**: root `data-save-state`: `saving` (a request is in flight), `saved` (the newest request returned 2xx), `failed` (the newest request returned non-2xx or errored). The attribute is absent until the first change. Only the newest request sets the final state; responses from earlier requests are ignored.
 - **Failure behavior**: without the script nothing autosaves and the form still submits its values. A failed save sets `data-save-state="failed"` and shows `data-text-failed`.
 
+### field-editor.js
+
+- **Root**: `[data-field-editor]` (any element that contains the rows; keep it separate from the root of another script, since each script marks its root `data-script-state`).
+- **Reads**: root `data-session-fields-url` (required). Rows `.field-row[data-field]` with `data-field-type="line"` or `"block"`, each holding `.field-display`, `.field-input` (hidden until editing), `.field-edit-trigger`, and `.field-accept-trigger` and `.field-cancel-trigger` (hidden until editing). Optional row attributes: `data-label` (text shown in bold before the value), `data-empty-text` and `data-empty-class` (shown, with the class added, when the value is empty).
+- **Writes**: a commit copies the control's value into `.field-display`, hides the control, returns focus to the edit trigger, and POSTs `{<data-field>: value}` as JSON with credentials to `data-session-fields-url`. Root `data-save-state` is `saved` after a 2xx answer and `failed` after any other answer or a network error (the displayed value stays; the form still submits the control's value on Save). Cancel and Escape restore the value from page load, return focus to the edit trigger, and send nothing. A `line` row commits on Enter; it cancels when focus leaves the row, without taking focus back from where the user went (not when it moves to the row's own Accept or Cancel button, so Tab to Accept works); a `block` row commits only through its accept button.
+- **Failure behavior**: without the script the controls stay hidden (frontend CSS) and the page shows the values without editing. If init throws, the root gets `data-script-state="failed"`.
+
+### staged-cover-reclaim.js
+
+- **Root**: `[data-reclaim-staged-cover]` (a `<form>` that discards an edit session).
+- **Reads**: root `data-assets-url` and `data-staged-cover-path` (the staged file's path under it).
+- **Writes**: on submit, sends `DELETE <assets-url>/<staged-cover-path>` with credentials and `keepalive`, without waiting. The submit is never blocked or delayed.
+- **Failure behavior**: without the script, or if the request fails, the discard still completes and the staged file waits for the periodic reclaim job.
+
 ### entity-picker.js
 
 - **Root**: `[data-entity-picker]`.
@@ -199,7 +213,7 @@ Each script gets a section here, in this format:
 
 - **Root**: `[data-submit-guard]` (a `<form>`).
 - **Reads**: nothing beyond the root.
-- **Writes**: root `data-submitting`, set on the first submit and cleared only when the page is restored from the back/forward cache. Enter in a text-like `<input>` (`text`, `search`, `email`, `url`, `tel`, `password`, `number`, and the date and time types) is cancelled; a `<textarea>`, checkbox, radio, file input, and buttons are unaffected. A second submit while `data-submitting` is set is cancelled. Because the mark is never cleared otherwise, the script suits forms the server validates in full (`novalidate`); a form the browser can refuse to submit would stay locked after a refused attempt.
+- **Writes**: root `data-submitting`, set on the first submit and cleared only when the page is restored from the back/forward cache. Enter in a text-like `<input>` (`text`, `search`, `email`, `url`, `tel`, `password`, `number`, and the date and time types) is cancelled; a `<textarea>`, checkbox, radio, file input, and buttons are unaffected. A second submit while `data-submitting` is set is cancelled. The browser validates `required` and similar constraints before it fires `submit`, so a refused attempt never sets the mark; a submit that a later listener cancels does leave it set until the page is restored from the back/forward cache.
 - **Failure behavior**: without the script Enter in an input can submit the form and a double click can send two requests. Frontends that need either guarantee also keep the server side idempotent or tolerant.
 
 ### cover-upload.js
@@ -221,6 +235,13 @@ Each script gets a section here, in this format:
 - **Preview**: a new chip's thumbnail comes from the chosen file's object URL, freed when the chip is removed or its upload or save fails; without object URL support it loads from the server. Same `blob:` `img-src` note as `cover-upload.js`.
 - **Downscaling**: as for `cover-upload.js` (same attributes), applied to each sample before it uploads.
 - **Failure behavior**: without the script the controls do nothing; the page still submits without samples.
+
+### entity-create-popup.js
+
+- **Root**: `[data-entity-create-popup]` (the overlay; hidden until opened).
+- **Reads**: root `data-entity-type` and `data-create-url` (both required), `data-text-create`, `data-text-anyway`, `data-text-prefix`, `data-text-name-required`, `data-text-failed`, `data-pending-marker`. Hooks `data-popup="name|error|submit|cancel|duplicates"` (all required) and any number of inputs marked `data-popup-field="<key>"`. Name matching reads the `script.picker-options` lists under `[data-entity-type="<type>"]` elsewhere on the page (see `entity-duplicates.js`).
+- **Writes**: opens on `show-entity-create` (`detail.entityType` equal to the root's) on `document`. POSTs `{entityType, fields: {name, <field keys>}}` as JSON with credentials to `data-create-url`; on success dispatches `entity-created` (`detail.id`, `name`, `entityType`) and closes. A name matching a listed record shows `data-text-prefix` plus the matches once; the next click creates anyway. Escape, Cancel and a click on the overlay close and reset it.
+- **Failure behavior**: without the script the overlay stays hidden and "Create new" does nothing. If `entity-duplicates.js` does not load, creation proceeds without the warning. A refused or failed create shows the server message or `data-text-failed`.
 
 ### confirm-dialog.js
 

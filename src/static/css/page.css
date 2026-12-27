@@ -124,9 +124,10 @@ footer.footer {
 
 footer.footer .footer-line {
   font-size: 12px;
-  opacity: 0.55;
+  color: color-mix(in srgb, var(--color-text) 75%, transparent);
 }
 
 footer.footer a {
-  color: inherit;
+  color: var(--color-text);
+  text-decoration: underline;
 }
