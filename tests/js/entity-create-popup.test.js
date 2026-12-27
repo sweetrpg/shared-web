@@ -12,16 +12,18 @@ const html = `<div data-entity-type="publisher"><script class="picker-options" t
   <button data-popup="submit">Create</button><button data-popup="cancel">Cancel</button>
 </div>`;
 
-function setup(response = { ok: true, data: { id: 'p9', name: 'New Co' } }) {
+function setup(response = { ok: true, data: { id: 'p9', name: 'New Co' } }, options = {}) {
   const dom = new JSDOM(html);
   const { document } = dom.window;
   const calls = [];
   dom.window.fetch = (url, init) => {
     calls.push({ url, init });
+    if (options.reject) return Promise.reject(new Error('offline'));
+    if (options.hold) return new Promise(() => {});
     return Promise.resolve({ ok: response.ok, json: () => Promise.resolve(response.data) });
   };
   const root = document.getElementById('root');
-  initEntityCreatePopup(root);
+  initEntityCreatePopup(root, document, options.loadDuplicates);
   const q = (name) => root.querySelector(`[data-popup="${name}"]`);
   const type = (value) => {
     q('name').value = value;
@@ -116,4 +118,37 @@ test('Escape closes and resets the popup', () => {
   root.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   assert.equal(root.hidden, true);
   assert.equal(q('name').value, '');
+});
+
+test('when the duplicates module fails to load, a matching name is created without a warning', async () => {
+  const { q, type, click, calls } = setup(undefined, {
+    loadDuplicates: () => Promise.reject(new Error('404')),
+  });
+  await settle();
+  type('Acme Press');
+  click('submit');
+  assert.equal(q('duplicates').hidden, true);
+  assert.equal(calls.length, 1);
+});
+
+test('while a create is in flight the button is disabled and Enter sends no second request', () => {
+  const { dom, q, type, click, calls } = setup(undefined, { hold: true });
+  type('New Co');
+  click('submit');
+  assert.equal(q('submit').disabled, true);
+  // A disabled button ignores a user's click and the script's own click() from the Enter handler.
+  q('name').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  q('submit').click();
+  assert.equal(calls.length, 1);
+});
+
+test('a network error shows the failure text and re-enables the button', async () => {
+  const { q, type, click, calls } = setup(undefined, { reject: true });
+  type('New Co');
+  click('submit');
+  await settle();
+  assert.equal(q('error').textContent, 'Could not create.');
+  assert.equal(q('error').hidden, false);
+  assert.equal(q('submit').disabled, false);
+  assert.equal(calls.length, 1);
 });

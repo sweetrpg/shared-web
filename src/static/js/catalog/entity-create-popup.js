@@ -9,7 +9,11 @@ import { safeInit } from './safe-init.js';
  *
  * Without this script the overlay stays hidden and "Create new" does nothing.
  */
-export function initEntityCreatePopup(root, doc = root.ownerDocument) {
+export function initEntityCreatePopup(
+  root,
+  doc = root.ownerDocument,
+  loadDuplicates = () => import('./entity-duplicates.js'),
+) {
   const hook = (name) => root.querySelector(`[data-popup="${name}"]`);
   const nameInput = hook('name');
   const errorEl = hook('error');
@@ -25,7 +29,7 @@ export function initEntityCreatePopup(root, doc = root.ownerDocument) {
   let confirmedName = null;
   let duplicateNames = () => [];
   // The match logic is its own module; if it does not load, the popup creates without a warning.
-  import('./entity-duplicates.js')
+  loadDuplicates()
     .then((module) => {
       duplicateNames = module.duplicateNames;
     })
