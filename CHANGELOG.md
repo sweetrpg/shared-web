@@ -1,3 +1,12 @@
+## [0.36.1] - 2026-12-27
+
+### 🐛 Bug Fixes
+
+- *(catalog)* Release the submit guard when another listener cancels the submit
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.36.0
 ## [0.36.0] - 2026-12-27
 
 ### 🚀 Features

@@ -71,3 +71,26 @@ test('a normal pageshow does not clear the mark', () => {
   dom.window.dispatchEvent(shown);
   assert.equal(form.hasAttribute('data-submitting'), true);
 });
+
+test('a submit cancelled by a later listener releases the mark so the form can submit again', async () => {
+  const { form, submit } = setup();
+  form.addEventListener('submit', (event) => event.preventDefault());
+  assert.equal(submit().defaultPrevented, true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(form.hasAttribute('data-submitting'), false);
+});
+
+test('a submit that goes through keeps the mark after the release check', async () => {
+  const { form, submit } = setup();
+  submit();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(form.hasAttribute('data-submitting'), true);
+});
+
+test('a blocked second submit does not reset the mark', async () => {
+  const { form, submit } = setup();
+  submit();
+  assert.equal(submit().defaultPrevented, true);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(form.hasAttribute('data-submitting'), true);
+});
