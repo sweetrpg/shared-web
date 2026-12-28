@@ -1,3 +1,12 @@
+## [0.36.2] - 2026-12-28
+
+### 🐛 Bug Fixes
+
+- *(a11y)* Add a section-heading class that keeps the h3 size on h2
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.36.1
 ## [0.36.1] - 2026-12-27
 
 ### 🐛 Bug Fixes
