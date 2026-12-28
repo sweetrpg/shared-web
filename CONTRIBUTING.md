@@ -6,6 +6,46 @@ Outside contributors work from a fork and open the PR against `develop`. For any
 a small fix, open an issue first so we can agree on the approach. Report security problems through
 [SECURITY.md](SECURITY.md), not a public issue.
 
+## Signed commits (required)
+
+**All commits must be signed.** Each one needs a GPG or SSH signature that GitHub shows as
+**Verified**, and the signing key must be registered on your GitHub account as a signing key.
+Unsigned or Unverified commits can't be merged: the rulesets on `develop` and `master` enforce this.
+
+### Set up signing
+
+These steps use an SSH key you already have. For GPG, follow GitHub's
+[signature guide](https://docs.github.com/en/authentication/managing-commit-signature-verification).
+
+1. Tell Git to sign every commit:
+
+   ```bash
+   git config --global gpg.format ssh
+   git config --global user.signingkey ~/.ssh/id_ed25519.pub
+   git config --global commit.gpgsign true
+   ```
+
+2. In GitHub, open **Settings > SSH and GPG keys > New SSH key**, set the key type to
+   **Signing Key**, and paste the same public key. A key added only for authentication doesn't
+   count.
+3. Check that your commit email (`git config user.email`) is a verified email on your account.
+
+### Fix an unsigned or Unverified commit
+
+1. Finish the setup above. A commit that is signed but Unverified usually means the key isn't on
+   your account as a signing key.
+2. Re-sign every commit on your branch, where `upstream` is this repo:
+
+   ```bash
+   git fetch upstream
+   git rebase --exec 'git commit --amend --no-edit -S' upstream/develop
+   ```
+
+3. Update the PR with `git push --force-with-lease`, then check that each commit shows as Verified.
+
+If your PR has unsigned or Unverified commits, we ask you there to fix them. We don't close it or
+reject it silently, and review can go on in the meantime.
+
 ## Branching
 
 This repo follows the sweetrpg platform's git-flow convention:
@@ -31,38 +71,6 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 ```text
 <type>(<scope>): <description>
 ```
-
-## Signed commits
-
-Every commit must show as **Verified** on GitHub. The rules on `develop` and `master` block merging
-a PR that contains an unverified commit. GPG and SSH signatures both work.
-
-To sign with an SSH key you already have:
-
-```bash
-git config --global gpg.format ssh
-git config --global user.signingkey ~/.ssh/id_ed25519.pub
-git config --global commit.gpgsign true
-```
-
-Then add the same public key to your GitHub account as a **signing key**. This is a separate entry
-from an authentication key, even for the same key. Your commit email must be a verified email on
-the account. GitHub's
-[signature guide](https://docs.github.com/en/authentication/managing-commit-signature-verification)
-covers GPG and troubleshooting.
-
-If a commit is unsigned or unverified, we ask you on the PR to fix it. We don't close the PR or
-reject it silently, and review can go on in the meantime. To re-sign the commits on your branch,
-where `upstream` is this repo:
-
-```bash
-git fetch upstream
-git rebase --exec 'git commit --amend --no-edit -S' upstream/develop
-git push --force-with-lease
-```
-
-If the commits are signed but still show as Unverified, check first that the key is on your GitHub
-account as a signing key.
 
 ## AI-assisted contributions
 
