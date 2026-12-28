@@ -36,3 +36,7 @@ def test_page_header_h1_keeps_the_h2_title_size():
 
 def test_section_headings_keep_their_size_as_h2_or_h3():
     assert ".new-volume-page h2,\n.new-volume-page h3 {" in CSS
+
+
+def test_section_heading_class_keeps_the_h3_size():
+    assert ".section-heading { font-size: 25px; }" in CSS
