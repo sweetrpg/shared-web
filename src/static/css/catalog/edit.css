@@ -369,6 +369,8 @@
     width: 100%;
     box-sizing: border-box;
 }
+/* An h2 section heading that keeps the size the page's h3 headings had. */
+.section-heading { font-size: 25px; }
 .new-volume-page h2,
 .new-volume-page h3 {
     margin: 0 0 0.6rem;
