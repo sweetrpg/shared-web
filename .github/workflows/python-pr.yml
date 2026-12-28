@@ -3,16 +3,6 @@ name: PR
 on:
     pull_request:
         branches: [develop, master]
-        paths:
-            - "src/**"
-            - "tests/**"
-            - pyproject.toml
-            - uv.lock
-            - package.json
-            - package-lock.json
-            - .node-version
-            - "docs/**"
-            - ".github/workflows/**"
 
 permissions:
     contents: read
