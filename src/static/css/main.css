@@ -82,6 +82,7 @@
  */
 [data-theme="dark"] {
 	--color-bg: #1a1918;
+	--color-accent: #25a0c8;
 	--color-surface: #26241f;
 	--color-text: #f0efee;
 	--color-divider: #423f3b;
@@ -773,6 +774,7 @@ dialog.dialog-wide { width: min(680px, 100%); }
 	background: var(--color-neutral-300);
 }
 .pagination-link-disabled {
+	cursor: default;
 	color: color-mix(in srgb, var(--color-text) 70%, transparent);
 	pointer-events: none;
 }

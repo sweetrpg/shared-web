@@ -50,6 +50,10 @@ def test_muted_text_rules_reach_aa_in_both_themes():
 def test_accent_tag_uses_the_plain_accent_in_dark_themes():
     assert '[data-theme="dark"] .tag-accent { color: var(--color-accent); }' in MAIN
     # dark accents on the tag background (12% accent over the dark page background)
+    dark_block = MAIN.split('[data-theme="dark"] {', 1)[1].split("}", 1)[0]
+    default_accent = rgb(re.search(r"--color-accent:\s*(#[0-9a-fA-F]{6})", dark_block).group(1))
+    default_bg = blend(default_accent, rgb("#1a1918"), 0.12)
+    assert ratio(default_accent, default_bg) >= 4.5, "default"
     for theme_file in ("catalog", "users", "initiative", "admin"):
         css = (CSS_DIR / theme_file / "theme.css").read_text()
         dark = css.split("[data-theme=\"dark\"] {", 1)[1]
