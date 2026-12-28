@@ -1,0 +1,58 @@
+"""Muted text and the accent tag reach WCAG AA (4.5:1) in both themes."""
+import re
+from pathlib import Path
+
+CSS_DIR = Path(__file__).parent.parent / "src/static/css"
+MAIN = (CSS_DIR / "main.css").read_text()
+MIX = re.compile(r"color: color-mix\(in srgb, var\(--color-text\) (\d+)%, transparent\)")
+
+
+def rgb(hex_):
+    h = hex_.lstrip("#")
+    return tuple(int(h[i : i + 2], 16) for i in (0, 2, 4))
+
+
+def luminance(c):
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (lin(v) for v in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def ratio(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def blend(fg, bg, alpha):
+    return tuple(round(alpha * f + (1 - alpha) * b) for f, b in zip(fg, bg))
+
+
+def rule(selector):
+    return MAIN.split(selector + " {", 1)[1].split("}", 1)[0]
+
+
+THEMES = {"light": ("#201e1d", "#f3f2f2"), "dark": ("#f0efee", "#1a1918")}
+
+
+def test_muted_text_rules_reach_aa_in_both_themes():
+    for selector in (".section-label", ".empty-state", ".empty-state-inline", ".pagination-link-disabled"):
+        body = rule(selector)
+        assert "opacity" not in body, selector
+        percent = int(MIX.search(body).group(1))
+        for theme, (text, bg) in THEMES.items():
+            shown = blend(rgb(text), rgb(bg), percent / 100)
+            assert ratio(shown, rgb(bg)) >= 4.5, (selector, theme)
+
+
+def test_accent_tag_uses_the_plain_accent_in_dark_themes():
+    assert '[data-theme="dark"] .tag-accent { color: var(--color-accent); }' in MAIN
+    # dark accents on the tag background (12% accent over the dark page background)
+    for theme_file in ("catalog", "users", "initiative", "admin"):
+        css = (CSS_DIR / theme_file / "theme.css").read_text()
+        dark = css.split("[data-theme=\"dark\"] {", 1)[1]
+        accent = rgb(re.search(r"--color-accent:\s*(#[0-9a-fA-F]{6})", dark).group(1))
+        tag_bg = blend(accent, rgb("#1a1918"), 0.12)
+        assert ratio(accent, tag_bg) >= 4.5, theme_file
