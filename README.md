@@ -237,6 +237,13 @@ Each script gets a section here, in this format:
 - **Downscaling**: as for `cover-upload.js` (same attributes), applied to each sample before it uploads.
 - **Failure behavior**: without the script the controls do nothing; the page still submits without samples.
 
+### title-duplicates.js
+
+- **Root**: `[data-title-duplicates]`, wrapping the title input (`[data-title-input]`) and a notice element (`[data-title-notice]`, give it `role="status"` and `hidden`).
+- **Reads**: root `data-url` (required; the page's own same-origin endpoint), `data-text-prefix` (the notice's lead-in), optional `data-systems-selector` (a CSS selector whose `[data-id]` descendants are the selected system ids, sent as repeated `system` parameters). The endpoint answers `{"matches": [{"title", "url"}]}`; matching and the same-system rule stay on the server.
+- **Writes**: GETs `<data-url>?title=<trimmed title>&system=<id>...` with credentials 400 ms after typing stops (and once on load when the field already has a title). Shows the prefix and up to five links in the notice, as text. Never blocks the form.
+- **Failure behavior**: without the script no notice appears. A network error, non-2xx reply or malformed reply hides the notice. A newer question replaces an older one.
+
 ### entity-create-popup.js
 
 - **Root**: `[data-entity-create-popup]` (the overlay; hidden until opened).
