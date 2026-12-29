@@ -52,7 +52,10 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
   function setOpen(open) {
     results.hidden = !open;
     input.setAttribute('aria-expanded', String(open));
-    if (!open) setActive(-1);
+    if (!open) {
+      setActive(-1);
+      rows = [];
+    }
   }
 
   function setActive(index) {
@@ -194,6 +197,8 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
   input.addEventListener('input', () => renderResults(input.value.trim()));
   input.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // A closed list reopens on an arrow key when there is text to match (APG combobox).
+      if (results.hidden && input.value.trim()) renderResults(input.value.trim());
       if (rows.length === 0) return;
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;

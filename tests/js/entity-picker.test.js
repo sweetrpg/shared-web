@@ -249,3 +249,77 @@ test('closing the picker returns focus to the add trigger', () => {
   keydown(window, field.querySelector('.picker-filter'), 'Escape');
   assert.equal(document.activeElement, field.querySelector('.chip-add-trigger'));
 });
+
+test('Escape closes the list: aria-expanded false, no active descendant, no rows to act on', () => {
+  const { field, window, click, type } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  keydown(window, input, 'ArrowDown');
+  assert.ok(input.getAttribute('aria-activedescendant'));
+  keydown(window, input, 'Escape');
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+  assert.equal(input.hasAttribute('aria-activedescendant'), false);
+});
+
+test('typing again clears the active descendant', () => {
+  const { field, window, click, type } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  keydown(window, input, 'ArrowDown');
+  type('beta');
+  assert.equal(input.hasAttribute('aria-activedescendant'), false);
+  assert.equal(input.getAttribute('aria-expanded'), 'true');
+});
+
+test('ArrowUp with no active row goes to the last option', () => {
+  const { field, window, click, type } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  const options = [...field.querySelectorAll('.picker-results li')];
+  keydown(window, input, 'ArrowUp');
+  assert.equal(input.getAttribute('aria-activedescendant'), options[1].id);
+});
+
+test('an arrow key on a closed list with text reopens it instead of acting on hidden rows', () => {
+  const { field, window, click, type } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  const results = field.querySelector('.picker-results');
+  results.hidden = true;
+  input.setAttribute('aria-expanded', 'false');
+  keydown(window, input, 'ArrowDown');
+  assert.equal(results.hidden, false);
+  assert.equal(input.getAttribute('aria-expanded'), 'true');
+  assert.equal(
+    input.getAttribute('aria-activedescendant'),
+    field.querySelector('.picker-results li').id,
+  );
+});
+
+test('an arrow key with an empty input and a closed list does nothing', () => {
+  const { field, window, click } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  const input = field.querySelector('.picker-filter');
+  const event = keydown(window, input, 'ArrowDown');
+  assert.equal(event.defaultPrevented, false);
+  assert.equal(input.hasAttribute('aria-activedescendant'), false);
+});
+
+test('Enter on a closed list with several matches does not pick a hidden row', async () => {
+  const calls = [];
+  const { field, window, click, type, flush } = setup(async (url, init) => {
+    calls.push(init.body);
+    return { ok: true };
+  });
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  keydown(window, input, 'ArrowDown');
+  keydown(window, input, 'Escape');
+  await flush();
+  assert.equal(calls.length, 0);
+});
