@@ -2,6 +2,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 CSS_DIR = Path(__file__).parent.parent / "src/static/css"
 MAIN = (CSS_DIR / "main.css").read_text()
 MIX = re.compile(r"(?<![-\w])color: color-mix\(in srgb, var\(--color-text\) (\d+)%, transparent\)")
@@ -32,6 +34,11 @@ def blend(fg, bg, alpha):
 
 def rule(selector):
     return MAIN.split(selector + " {", 1)[1].split("}", 1)[0]
+
+
+def token(name, theme):
+    block = MAIN.split({"light": ":root {", "dark": '[data-theme="dark"] {'}[theme], 1)[1].split("}", 1)[0]
+    return rgb(re.search(rf"--color-{name}:\s*(#[0-9a-fA-F]{{6}})", block).group(1))
 
 
 THEMES = {"light": ("#201e1d", "#f3f2f2"), "dark": ("#f0efee", "#1a1918")}
@@ -78,3 +85,10 @@ def test_muted_text_rules_listed_in_the_scan_follow_up_reach_aa():
         for theme, (text, bg) in THEMES.items():
             shown = blend(rgb(text), rgb(bg), percent / 100)
             assert ratio(shown, rgb(bg)) >= 4.5, (selector, theme)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("background", ["surface", "bg"])
+def test_form_error_reaches_aa_on_every_theme_background(theme, background):
+    assert re.search(r"(?<![-\w])color: var\(--color-danger\);", rule(".form-error"))
+    assert ratio(token("danger", theme), token(background, theme)) >= 4.5
