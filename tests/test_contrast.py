@@ -4,7 +4,7 @@ from pathlib import Path
 
 CSS_DIR = Path(__file__).parent.parent / "src/static/css"
 MAIN = (CSS_DIR / "main.css").read_text()
-MIX = re.compile(r"color: color-mix\(in srgb, var\(--color-text\) (\d+)%, transparent\)")
+MIX = re.compile(r"(?<![-\w])color: color-mix\(in srgb, var\(--color-text\) (\d+)%, transparent\)")
 
 
 def rgb(hex_):
@@ -60,3 +60,21 @@ def test_accent_tag_uses_the_plain_accent_in_dark_themes():
         accent = rgb(re.search(r"--color-accent:\s*(#[0-9a-fA-F]{6})", dark).group(1))
         tag_bg = blend(accent, rgb("#1a1918"), 0.12)
         assert ratio(accent, tag_bg) >= 4.5, theme_file
+
+
+def test_no_text_color_mix_in_main_css_drops_below_aa():
+    # 65% of the text color is the lowest share that reaches 4.5:1 on the page background.
+    for percent in re.findall(
+        r"(?<![-\w])color: color-mix\(in srgb, var\(--color-text\) (\d+)%, transparent\)", MAIN
+    ):
+        assert int(percent) >= 65, percent
+
+
+def test_muted_text_rules_listed_in_the_scan_follow_up_reach_aa():
+    for selector in (".text-muted", "figcaption", ".detail-description-empty", ".landing-footer-line"):
+        body = rule(selector)
+        assert "opacity" not in body, selector
+        percent = int(MIX.search(body).group(1))
+        for theme, (text, bg) in THEMES.items():
+            shown = blend(rgb(text), rgb(bg), percent / 100)
+            assert ratio(shown, rgb(bg)) >= 4.5, (selector, theme)
