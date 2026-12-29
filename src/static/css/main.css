@@ -20,6 +20,7 @@
 	--color-accent: #0088b0;
 	--color-accent-2: #d6006c;
 	--color-divider: color-mix(in srgb, #201e1d 16%, transparent);
+	--color-danger: #7a1212;
 
 	--color-neutral-100: #f8f4f4;
 	--color-neutral-200: #eae7e7;
@@ -86,6 +87,7 @@
 	--color-surface: #26241f;
 	--color-text: #f0efee;
 	--color-divider: #423f3b;
+	--color-danger: #f5a3a3;
 
 	--color-neutral-100: #26241f;
 	--color-neutral-200: #302d28;
@@ -549,7 +551,7 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 .form-label { text-align: right; font-size: 14px; font-weight: 600; padding-top: 9px; }
 .form .input, .form select, .form textarea { width: 100%; }
-.form-error { grid-column: 2; color: #7a1212; font-size: 13px; margin: -6px 0 0; }
+.form-error { grid-column: 2; color: var(--color-danger); font-size: 13px; margin: -6px 0 0; }
 .form-hint { grid-column: 2; color: color-mix(in srgb, var(--color-text) 70%, transparent); font-size: 13px; margin: -6px 0 0; }
 .form-actions { grid-column: 2; display: flex; gap: 10px; margin-top: 8px; }
 .form > button[type="submit"] { grid-column: 2; justify-self: start; margin-top: 8px; }

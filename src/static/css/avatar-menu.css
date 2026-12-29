@@ -8,7 +8,7 @@
  * dark-theme overrides via [data-theme="dark"]. The one exception is the destructive-action
  * color on .avatar-menu-item-danger, which hardcodes the same critical/danger hex pair already
  * duplicated across .tag-critical/.banner-critical (main.css) and .tag-danger (main-web's
- * broadsheet.css) - no shared --color-danger variable exists yet to reference instead.
+ * broadsheet.css), the same values as main.css's --color-danger.
  */
 
 .avatar-menu { position: relative; display: inline-block; }
