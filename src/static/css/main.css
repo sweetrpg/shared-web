@@ -82,6 +82,7 @@
  */
 [data-theme="dark"] {
 	--color-bg: #1a1918;
+	--color-accent: #25a0c8;
 	--color-surface: #26241f;
 	--color-text: #f0efee;
 	--color-divider: #423f3b;
@@ -404,7 +405,7 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
 	font-size: 13px;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	opacity: 0.55;
+	color: color-mix(in srgb, var(--color-text) 70%, transparent);
 	margin-bottom: 14px;
 }
 
@@ -475,6 +476,7 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
 	border-radius: 999px;
 }
 .tag-accent { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg)); color: color-mix(in srgb, var(--color-accent) 70%, black); }
+[data-theme="dark"] .tag-accent { color: var(--color-accent); }
 .tag-accent-2 { background: var(--color-accent-2-100); color: var(--color-accent-2-800); }
 .tag-neutral { background: var(--color-neutral-100); color: var(--color-neutral-800); }
 .tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent); }
@@ -518,8 +520,8 @@ select.input:disabled { opacity: 0.6; cursor: not-allowed; }
 [data-theme="dark"] .banner-critical, [data-theme="dark"] .banner-error { background: #3d1414; border-color: #7a2e2e; color: #f5a3a3; }
 [data-theme="dark"] .banner-success { background: #16331c; border-color: #2e7a3a; color: #a3f0b8; }
 
-.empty-state { opacity: 0.6; padding: 20px 0; }
-.empty-state-inline { opacity: 0.55; font-style: italic; font-size: 14px; }
+.empty-state { color: color-mix(in srgb, var(--color-text) 70%, transparent); padding: 20px 0; }
+.empty-state-inline { color: color-mix(in srgb, var(--color-text) 70%, transparent); font-style: italic; font-size: 14px; }
 .table-empty { text-align: center; border-bottom: none; }
 
 /* Data tables (admin-web's banners/users/maintenance-modes lists). */
@@ -772,7 +774,8 @@ dialog.dialog-wide { width: min(680px, 100%); }
 	background: var(--color-neutral-300);
 }
 .pagination-link-disabled {
-	opacity: 0.35;
+	cursor: default;
+	color: color-mix(in srgb, var(--color-text) 70%, transparent);
 	pointer-events: none;
 }
 .pagination-page-current {
