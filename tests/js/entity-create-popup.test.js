@@ -152,3 +152,58 @@ test('a network error shows the failure text and re-enables the button', async (
   assert.equal(q('submit').disabled, false);
   assert.equal(calls.length, 1);
 });
+
+const key = (dom, el, k, shiftKey = false) => {
+  const event = new dom.window.KeyboardEvent('keydown', {
+    key: k,
+    shiftKey,
+    bubbles: true,
+    cancelable: true,
+  });
+  el.dispatchEvent(event);
+  return event;
+};
+
+test('opening moves focus to the name field and closing returns it to the opener', () => {
+  const { dom, document, root, q, open } = setup();
+  const trigger = document.createElement('input');
+  document.body.appendChild(trigger);
+  trigger.focus();
+  open();
+  assert.equal(document.activeElement, q('name'));
+  key(dom, q('name'), 'Escape');
+  assert.equal(root.hidden, true);
+  assert.equal(document.activeElement, trigger);
+});
+
+test('Tab wraps from the last control to the first and Shift+Tab the other way', () => {
+  const { dom, document, q, open } = setup();
+  open();
+  q('cancel').focus();
+  const forward = key(dom, q('cancel'), 'Tab');
+  assert.equal(forward.defaultPrevented, true);
+  assert.equal(document.activeElement, q('name'));
+  const back = key(dom, q('name'), 'Tab', true);
+  assert.equal(back.defaultPrevented, true);
+  assert.equal(document.activeElement, q('cancel'));
+});
+
+test('Tab inside the dialog away from the ends is left to the browser', () => {
+  const { dom, q, open } = setup();
+  open();
+  assert.equal(key(dom, q('name'), 'Tab').defaultPrevented, false);
+});
+
+test('a created entity closes the dialog and restores focus before the picker is told', async () => {
+  const { document, q, type, click, open } = setup();
+  const trigger = document.createElement('input');
+  document.body.appendChild(trigger);
+  trigger.focus();
+  let focusedWhenAnnounced;
+  document.addEventListener('entity-created', () => (focusedWhenAnnounced = document.activeElement));
+  open();
+  type('New Co');
+  click('submit');
+  await settle();
+  assert.equal(focusedWhenAnnounced, trigger);
+});

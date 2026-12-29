@@ -3,6 +3,7 @@ import { safeInit } from './safe-init.js';
 
 const MAX_RESULTS = 8;
 const CLOSE_DELAY_MS = 150;
+let pickerCount = 0;
 
 /**
  * Type-to-filter picker that links existing entities (system, publisher, studio, license) to the
@@ -35,6 +36,34 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
   let editingChip = null;
   let currentMatches = [];
   let latest = 0;
+  // The rows of the open list, in order: each result and the "Create new" row.
+  let rows = [];
+  let active = -1;
+
+  // Focus stays in the input; the list is a listbox the input points into with
+  // aria-activedescendant (WAI-ARIA combobox pattern).
+  if (!results.id) results.id = `picker-results-${++pickerCount}`;
+  results.setAttribute('role', 'listbox');
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-controls', results.id);
+  input.setAttribute('aria-expanded', 'false');
+
+  function setOpen(open) {
+    results.hidden = !open;
+    input.setAttribute('aria-expanded', String(open));
+    if (!open) {
+      setActive(-1);
+      rows = [];
+    }
+  }
+
+  function setActive(index) {
+    active = index;
+    rows.forEach((row, i) => row.el.setAttribute('aria-selected', String(i === index)));
+    if (index >= 0) input.setAttribute('aria-activedescendant', rows[index].el.id);
+    else input.removeAttribute('aria-activedescendant');
+  }
 
   const chips = () => [...chipList.querySelectorAll('.chip')];
 
@@ -103,7 +132,9 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
     pickerRow.hidden = true;
     addTrigger.hidden = false;
     input.value = '';
-    results.hidden = true;
+    setOpen(false);
+    // Leaving the picker with focus in its input would drop focus to the page.
+    if (pickerRow.contains(doc.activeElement)) addTrigger.focus();
   }
 
   function commit(option) {
@@ -116,8 +147,10 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
   function renderResults(query) {
     results.replaceChildren();
     currentMatches = [];
+    rows = [];
+    setActive(-1);
     if (!query) {
-      results.hidden = true;
+      setOpen(false);
       return;
     }
     const selected = chips()
@@ -128,45 +161,59 @@ export function initEntityPicker(field, fetchFn, doc = field.ownerDocument) {
       .filter((o) => !selected.includes(o.id) && o.name.toLowerCase().includes(needle))
       .slice(0, MAX_RESULTS);
     if (currentMatches.length === 0 && !canCreate) {
-      results.hidden = true;
+      setOpen(false);
       return;
     }
     for (const option of currentMatches) {
-      const item = doc.createElement('li');
-      item.textContent = option.name;
-      item.addEventListener('click', () => commit(option));
-      results.appendChild(item);
+      addRow(doc.createElement('li'), option.name, () => commit(option));
     }
     if (currentMatches.length === 0) {
       const createItem = doc.createElement('li');
       createItem.className = 'picker-create-new';
-      createItem.textContent = field.dataset.createLabel ?? '';
-      createItem.addEventListener('click', () => {
+      addRow(createItem, field.dataset.createLabel ?? '', () => {
+        setOpen(false);
         doc.dispatchEvent(
           new doc.defaultView.CustomEvent('show-entity-create', {
             detail: { entityType: field.dataset.entityType },
           }),
         );
       });
-      results.appendChild(createItem);
     }
-    results.hidden = false;
+    setOpen(true);
+  }
+
+  function addRow(item, label, activate) {
+    item.id = `${results.id}-opt-${rows.length}`;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
+    item.textContent = label;
+    item.addEventListener('click', activate);
+    results.appendChild(item);
+    rows.push({ el: item, activate });
   }
 
   addTrigger.addEventListener('click', () => openPicker(null));
   cancelBtn.addEventListener('click', closePicker);
   input.addEventListener('input', () => renderResults(input.value.trim()));
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      // A closed list reopens on an arrow key when there is text to match (APG combobox).
+      if (results.hidden && input.value.trim()) renderResults(input.value.trim());
+      if (rows.length === 0) return;
       event.preventDefault();
-      if (currentMatches.length === 1) commit(currentMatches[0]);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      setActive((active + step + rows.length + (active < 0 && step < 0 ? 1 : 0)) % rows.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (active >= 0) rows[active].activate();
+      else if (currentMatches.length === 1) commit(currentMatches[0]);
     } else if (event.key === 'Escape') {
       event.preventDefault();
       closePicker();
     }
   });
   // Deferred so a click on a result lands before the list disappears.
-  input.addEventListener('blur', () => setTimeout(() => (results.hidden = true), CLOSE_DELAY_MS));
+  input.addEventListener('blur', () => setTimeout(() => setOpen(false), CLOSE_DELAY_MS));
 
   // The create popup reports the new entity on `document`; select it like an existing option.
   doc.addEventListener('entity-created', (event) => {

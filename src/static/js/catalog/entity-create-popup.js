@@ -27,6 +27,8 @@ export function initEntityCreatePopup(
   const fetchFn = (...args) => (root.ownerDocument.defaultView ?? globalThis).fetch(...args);
 
   let confirmedName = null;
+  // The control that had focus when the dialog opened; it gets focus back on close.
+  let opener = null;
   let duplicateNames = () => [];
   // The match logic is its own module; if it does not load, the popup creates without a warning.
   loadDuplicates()
@@ -69,10 +71,28 @@ export function initEntityCreatePopup(
       input.value = '';
     });
     clearError();
+    if (opener?.isConnected) opener.focus();
+    opener = null;
   };
   const open = () => {
+    opener = doc.activeElement;
     root.hidden = false;
     nameInput.focus();
+  };
+  // Tab and Shift+Tab wrap inside the dialog (aria-modal does not stop the browser's focus order).
+  const trapTab = (e) => {
+    const stops = [...root.querySelectorAll('input, button')].filter(
+      (el) => !el.disabled && !el.hidden,
+    );
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (e.shiftKey && doc.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && doc.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   };
 
   nameInput.addEventListener('input', clearDuplicates);
@@ -84,6 +104,8 @@ export function initEntityCreatePopup(
     if (e.key === 'Escape') {
       e.preventDefault();
       close();
+    } else if (e.key === 'Tab') {
+      trapTab(e);
     } else if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
       e.preventDefault();
       submitBtn.click();
@@ -127,12 +149,13 @@ export function initEntityCreatePopup(
           showError(result.data.message || text.textFailed);
           return;
         }
+        // Close first so focus returns to the opener before the picker handles the new entity.
+        close();
         doc.dispatchEvent(
           new doc.defaultView.CustomEvent('entity-created', {
             detail: { id: result.data.id, name: result.data.name, entityType },
           }),
         );
-        close();
       })
       .catch(() => {
         submitBtn.disabled = false;
