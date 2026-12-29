@@ -1,3 +1,26 @@
+## [0.36.3] - 2026-12-29
+
+### 🐛 Bug Fixes
+
+- *(a11y)* Muted text and dark accent tag reach 4.5:1
+- *(a11y)* Lighten the default dark accent for the accent tag
+- *(a11y)* Raise remaining muted text to 4.5:1
+
+### 📚 Documentation
+
+- Add signing, AI disclosure, review and credit rules for contributors
+- State the signed commit requirement at the top of CONTRIBUTING
+- Replace the shared policy text with a link to the org policy
+- Drop the private link from the PR template
+
+### 🧪 Testing
+
+- Collect only the tests folder
+
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* Merge master into develop after v0.36.2
+- Run PR checks on every pull request
 ## [0.36.2] - 2026-12-28
 
 ### 🐛 Bug Fixes
