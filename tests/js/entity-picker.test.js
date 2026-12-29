@@ -168,3 +168,84 @@ test('missing data-field-key throws so safeInit marks the root failed', () => {
   const { document } = new JSDOM('<div id="f" data-entity-picker data-session-url="/u"></div>').window;
   assert.throws(() => initEntityPicker(document.getElementById('f'), async () => ({})));
 });
+
+const keydown = (window, el, key) => {
+  const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  el.dispatchEvent(event);
+  return event;
+};
+
+test('the filter is a combobox over a listbox of options with ids', () => {
+  const { field, click, type } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  const input = field.querySelector('.picker-filter');
+  assert.equal(input.getAttribute('role'), 'combobox');
+  assert.equal(input.getAttribute('aria-expanded'), 'false');
+  type('bet');
+  const results = field.querySelector('.picker-results');
+  assert.equal(results.getAttribute('role'), 'listbox');
+  assert.equal(input.getAttribute('aria-controls'), results.id);
+  assert.equal(input.getAttribute('aria-expanded'), 'true');
+  const options = [...results.querySelectorAll('li')];
+  assert.deepEqual(options.map((li) => li.getAttribute('role')), ['option', 'option']);
+  assert.equal(new Set(options.map((li) => li.id)).size, 2);
+});
+
+test('arrow keys move the active option and Enter picks it', async () => {
+  const calls = [];
+  const { field, window, click, type, flush } = setup(async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    return { ok: true };
+  });
+  click(field.querySelector('.chip-add-trigger'));
+  type('bet');
+  const input = field.querySelector('.picker-filter');
+  const options = [...field.querySelectorAll('.picker-results li')];
+  keydown(window, input, 'ArrowDown');
+  assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
+  assert.equal(options[0].getAttribute('aria-selected'), 'true');
+  keydown(window, input, 'ArrowDown');
+  assert.equal(input.getAttribute('aria-activedescendant'), options[1].id);
+  keydown(window, input, 'ArrowDown');
+  assert.equal(input.getAttribute('aria-activedescendant'), options[0].id);
+  keydown(window, input, 'ArrowUp');
+  assert.equal(input.getAttribute('aria-activedescendant'), options[1].id);
+  keydown(window, input, 'Enter');
+  await flush();
+  assert.deepEqual(calls[0], { publisherIds: ['p1', 'p3'] });
+});
+
+test('the Create new row is reachable and activated from the keyboard', () => {
+  const { document, field, window, click, type } = setup(async () => ({ ok: true }), {
+    canCreate: 'true',
+  });
+  let detail;
+  document.addEventListener('show-entity-create', (e) => (detail = e.detail));
+  click(field.querySelector('.chip-add-trigger'));
+  type('zzz');
+  const input = field.querySelector('.picker-filter');
+  const row = field.querySelector('.picker-create-new');
+  assert.equal(row.getAttribute('role'), 'option');
+  keydown(window, input, 'ArrowDown');
+  assert.equal(input.getAttribute('aria-activedescendant'), row.id);
+  keydown(window, input, 'Enter');
+  assert.deepEqual(detail, { entityType: 'publisher' });
+  assert.equal(field.querySelector('.picker-results').hidden, true);
+});
+
+test('Enter with nothing active still picks a single match', async () => {
+  const { field, window, click, type, flush } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  type('betam');
+  keydown(window, field.querySelector('.picker-filter'), 'Enter');
+  await flush();
+  assert.deepEqual(ids(field), ['p1', 'p3']);
+});
+
+test('closing the picker returns focus to the add trigger', () => {
+  const { document, field, window, click } = setup(async () => ({ ok: true }));
+  click(field.querySelector('.chip-add-trigger'));
+  field.querySelector('.picker-filter').focus();
+  keydown(window, field.querySelector('.picker-filter'), 'Escape');
+  assert.equal(document.activeElement, field.querySelector('.chip-add-trigger'));
+});

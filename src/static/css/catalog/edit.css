@@ -241,7 +241,8 @@
     border-radius: var(--radius-md);
     cursor: pointer;
 }
-.picker-results li:hover {
+.picker-results li:hover,
+.picker-results li[aria-selected="true"] {
     background: color-mix(in srgb, var(--color-accent) 12%, transparent);
 }
 .picker-results li.picker-add-new {
