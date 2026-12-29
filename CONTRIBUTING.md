@@ -2,6 +2,11 @@
 
 Thanks for considering a contribution to `shared-web`.
 
+The [SweetRPG contribution policy](https://github.com/sweetrpg/.github/blob/master/CONTRIBUTING.md)
+applies to this repo. Read it first: it covers signing, commit messages, AI-assisted work, review,
+and credit. **All commits must be signed**, with a signature GitHub shows as Verified; we can't
+merge a PR without that. This file covers what is specific to `shared-web`.
+
 ## Branching
 
 This repo follows the sweetrpg platform's git-flow convention:
@@ -20,25 +25,16 @@ git push -u origin feature/my-change
 # open a PR: feature/my-change -> develop
 ```
 
-## Commit messages
-
-Use [Conventional Commits](https://www.conventionalcommits.org/):
-
-```
-<type>(<scope>): <description>
-```
-
 ## Running checks locally
 
+You need [uv](https://docs.astral.sh/uv/), the Node version in `.node-version`, and Redis on
+`localhost:6379` with no auth (used for caching and sessions).
+
 ```bash
-pip install -r requirements/tests.txt -e .
-python -m pytest tests
+make init                              # install Python dependencies
+uv run pytest tests                    # Python tests, needs Redis
+make test-js                           # browser script tests (node:test + jsdom)
+./scripts/check-template-strings.sh    # no hardcoded user-facing strings in templates
 ```
 
-A local Redis is required (used for caching and sessions) - `redis-server` on `localhost:6379`
-with no auth is sufficient for tests.
-
-## Pull requests
-
-CI runs automatically on PRs targeting `develop`. Once checks pass, it can be merged (auto-merge
-is enabled once required checks pass).
+Run `make test-js` for any change under `src/static/js/` or `tests/js/`.
